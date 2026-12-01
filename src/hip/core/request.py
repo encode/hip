@@ -18,7 +18,7 @@ STANDARD_METHODS = (
 
 
 class Method:
-    def __init__(self, method: str, standard=True):
+    def __init__(self, method: str, standard: bool = True) -> None:
         if standard:
             method = method.upper()
             if method not in STANDARD_METHODS:
@@ -28,7 +28,7 @@ class Method:
     def has_body(self) -> bool:
         return self._method in ("POST", "PUT", "PATCH")
 
-    def __eq__(self, other) -> bool:
+    def __eq__(self, other: object) -> bool:
         return str(self) == str(other)
 
     def __bytes__(self) -> bytes:
@@ -37,7 +37,7 @@ class Method:
     def __str__(self) -> str:
         return self._method
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"<Method {self._method}>"
 
 
@@ -48,7 +48,7 @@ class Request:
         url: URL | str,
         headers: Headers | dict[str, str] | None = None,
         content: Content | bytes | None = None,
-    ):
+    ) -> None:
         self.method = Method(method) if not isinstance(method, Method) else method
         self.url = URL(url) if not isinstance(url, URL) else url
         self.headers = Headers(headers) if not isinstance(headers, Headers) else headers
@@ -79,5 +79,5 @@ class Request:
     def body(self) -> bytes:
         return bytes(self.content)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"<Request [{self.method} {str(self.url)!r}]>"
