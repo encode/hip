@@ -55,7 +55,7 @@ class NetworkStream(Stream):
                 pass
             self._socket.close()
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         description = ""
         description += " TLS" if self._is_tls else ""
         description += " CLOSED" if self._is_closed else ""
@@ -69,7 +69,7 @@ class NetworkStream(Stream):
         exc_type: type[BaseException] | None = None,
         exc_value: BaseException | None = None,
         traceback: types.TracebackType | None = None,
-    ):
+    ) -> None:
         self.close()
 
 
@@ -80,11 +80,11 @@ class NetworkListener:
         self._is_closed = False
 
     @property
-    def host(self):
+    def host(self) -> str:
         return self._address[0]
 
     @property
-    def port(self):
+    def port(self) -> int:
         return self._address[1]
 
     def accept(self) -> NetworkStream | None:
@@ -99,7 +99,7 @@ class NetworkListener:
                 return NetworkStream(sock, address)
         return None
 
-    def close(self):
+    def close(self) -> None:
         self._is_closed = True
         self._server_socket.close()
 
@@ -111,7 +111,7 @@ class NetworkListener:
         exc_type: type[BaseException] | None = None,
         exc_value: BaseException | None = None,
         traceback: types.TracebackType | None = None,
-    ):
+    ) -> None:
         self.close()
 
 
@@ -122,36 +122,44 @@ class NetworkServer:
         self.listener = listener
         self.handler = handler
         self._max_workers = 10
-        self._executor = None
-        self._thread = None
+        self._executor: concurrent.futures.ThreadPoolExecutor | None = None
         self._streams: list[NetworkStream] = []
 
     @property
-    def host(self):
+    def host(self) -> str:
         return self.listener.host
 
     @property
-    def port(self):
+    def port(self) -> int:
         return self.listener.port
 
-    def __enter__(self):
+    def __enter__(self) -> typing.Self:
         self._executor = concurrent.futures.ThreadPoolExecutor(
             max_workers=self._max_workers
         )
         self._executor.submit(self._serve)
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb):
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None = None,
+        exc_value: BaseException | None = None,
+        traceback: types.TracebackType | None = None,
+    ) -> None:
+        executor = self._executor
+        assert executor is not None
         for stream in self._streams:
             stream.close()
         self.listener.close()
-        self._executor.shutdown(wait=True)
+        executor.shutdown(wait=True)
 
-    def _serve(self):
+    def _serve(self) -> None:
+        executor = self._executor
+        assert executor is not None
         while stream := self.listener.accept():
-            self._executor.submit(self._handler, stream)
+            executor.submit(self._handler, stream)
 
-    def _handler(self, stream):
+    def _handler(self, stream: NetworkStream) -> None:
         try:
             self._streams.append(stream)
             self.handler(stream)
@@ -161,7 +169,7 @@ class NetworkServer:
 
 
 class NetworkBackend:
-    def __init__(self, ssl_ctx: ssl.SSLContext | None = None):
+    def __init__(self, ssl_ctx: ssl.SSLContext | None = None) -> None:
         self._ssl_ctx = self.create_default_context() if ssl_ctx is None else ssl_ctx
 
     def create_default_context(self) -> ssl.SSLContext:
@@ -205,7 +213,7 @@ class NetworkBackend:
         listener = self.listen(host, port)
         return NetworkServer(listener, handler)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return "<NetworkBackend [threaded]>"
 
 
@@ -250,7 +258,7 @@ def get_current_timeout() -> float | None:
     return remaining
 
 
-def sleep(dur: float):
+def sleep(dur: float) -> None:
     """
     A `sleep()` implementation that is aware of the current timeout context.
     """
