@@ -2,17 +2,14 @@ import datetime
 import logging
 import traceback
 
-from .. import parsers
 from ..backends.sync import NetworkBackend, sleep
-from ..core import Response, Text
-from ..core.headers import Headers
-from ..core.request import Request
+from .. import parsers, Headers, Response, Request, Text
 
 __all__ = ["Server"]
 
 logger = logging.getLogger("hip.server")
 
-SOCKET_BUFFER_SIZE = 65536
+BUFFER_SIZE = 64 * 1024
 
 
 class HTTPConnection:
@@ -27,7 +24,7 @@ class HTTPConnection:
             # Check for clean keep-alive timeouts and client disconnects.
             try:
                 if (eof := self._parser.maybe_read_eof()) is None:
-                    data = self._stream.read(SOCKET_BUFFER_SIZE)
+                    data = self._stream.read(BUFFER_SIZE)
                     self._parser.feed(data)
             except TimeoutError:
                 break
@@ -36,18 +33,18 @@ class HTTPConnection:
 
             # Receive the HTTP request.
             while (line := self._parser.recv_request_line()) is None:
-                data = self._stream.read(SOCKET_BUFFER_SIZE)
+                data = self._stream.read(BUFFER_SIZE)
                 self._parser.feed(data)
             method, url, _ = line
 
             while (headers := self._parser.recv_request_headers()) is None:
-                data = self._stream.read(SOCKET_BUFFER_SIZE)
+                data = self._stream.read(BUFFER_SIZE)
                 self._parser.feed(data)
 
             parts = []
             while (part := self._parser.recv_request_body()) != b"":
                 if part is None:
-                    data = self._stream.read(SOCKET_BUFFER_SIZE)
+                    data = self._stream.read(BUFFER_SIZE)
                     self._parser.feed(data)
                 else:
                     parts.append(part)
@@ -61,14 +58,15 @@ class HTTPConnection:
             )
             try:
                 response = self._endpoint(request)
-                status_line = (
-                    f"{request.method} {request.url.target} [{response.status_code}]"
-                )
-                logger.info(status_line)
             except Exception:
                 traceback.print_exc()
                 content = Text("Internal Server Error")
                 response = Response(500, content=content)
+
+            status_line = (
+                f"{request.method} {request.url.target} [{response.status_code}]"
+            )
+            logger.info(status_line)
 
             now = datetime.datetime.now(datetime.UTC)
             date = now.strftime("%a, %d %b %Y, %H:%M:%S GMT")
@@ -85,7 +83,7 @@ class HTTPConnection:
             data += self._parser.send_response_headers(headers.as_byte_pairs())
             self._stream.write(data)
             with response.content.open() as stream:
-                while body := stream.read(SOCKET_BUFFER_SIZE):
+                while body := stream.read(BUFFER_SIZE):
                     data = self._parser.send_response_body(body)
                     self._stream.write(data)
                 data = self._parser.send_response_body(b"")
