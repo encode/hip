@@ -22,7 +22,6 @@ class Connection(Transport):
         self._origin = URL(origin) if not isinstance(origin, URL) else origin
         # self._request_lock = Lock()
         self._parser = parsers.HTTPClient()
-        self._closed = False
 
     # API for connection pool management...
     def origin(self) -> URL:
@@ -36,10 +35,10 @@ class Connection(Transport):
         # return self._parser.is_idle() and self._parser.keepalive_expired()
 
     def is_closed(self) -> bool:
-        return self._closed
+        return self._stream.is_closed()
 
     def description(self) -> str:
-        return "CLOSED" if self._closed else "idle" if self.is_idle() else "active"
+        return "closed" if self.is_closed() else "idle" if self.is_idle() else "active"
 
     # API entry points...
     def send(self, request: Request) -> SendContext:
@@ -53,7 +52,6 @@ class Connection(Transport):
 
     def close(self) -> None:
         # with self._request_lock:
-        self._closed = True
         self._stream.close()
 
     # Top-level API for working directly with a connection.
@@ -239,4 +237,6 @@ class ResponseStream(Stream):
 
     def close(self) -> None:
         self._buffer.close()
+        if not self._parser.keep_alive():
+            self._stream.close()
         # self._parser.complete()

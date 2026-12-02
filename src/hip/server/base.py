@@ -1,8 +1,10 @@
 import datetime
 import logging
+import traceback
 
 from .. import parsers
 from ..backends.sync import NetworkBackend, sleep
+from ..core import Response, Text
 from ..core.headers import Headers
 from ..core.request import Request
 
@@ -64,31 +66,30 @@ class HTTPConnection:
                 )
                 logger.info(status_line)
             except Exception:
-                import traceback
-
                 traceback.print_exc()
-                raise
-            else:
-                now = datetime.datetime.now(datetime.UTC)
-                date = now.strftime("%a, %d %b %Y, %H:%M:%S GMT")
-                headers = Headers(
-                    {"Server": "hip/dev", "Connection": "keep-alive", "Date": date}
-                ).copy_update(response.headers)
+                content = Text("Internal Server Error")
+                response = Response(500, content=content)
 
-                # Send the HTTP response.
-                data = self._parser.send_response_line(
-                    b"HTTP/1.1",
-                    response.status_code.value,
-                    response.status_code.reason_phrase.encode("ascii"),
-                )
-                data += self._parser.send_response_headers(headers.as_byte_pairs())
-                self._stream.write(data)
-                with response.content.open() as stream:
-                    while body := stream.read(SOCKET_BUFFER_SIZE):
-                        data = self._parser.send_response_body(body)
-                        self._stream.write(data)
-                    data = self._parser.send_response_body(b"")
+            now = datetime.datetime.now(datetime.UTC)
+            date = now.strftime("%a, %d %b %Y, %H:%M:%S GMT")
+            headers = Headers(
+                {"Server": "hip/dev", "Connection": "keep-alive", "Date": date}
+            ).copy_update(response.headers)
+
+            # Send the HTTP response.
+            data = self._parser.send_response_line(
+                b"HTTP/1.1",
+                response.status_code.value,
+                response.status_code.reason_phrase.encode("ascii"),
+            )
+            data += self._parser.send_response_headers(headers.as_byte_pairs())
+            self._stream.write(data)
+            with response.content.open() as stream:
+                while body := stream.read(SOCKET_BUFFER_SIZE):
+                    data = self._parser.send_response_body(body)
                     self._stream.write(data)
+                data = self._parser.send_response_body(b"")
+                self._stream.write(data)
 
 
 class Server:
