@@ -1,14 +1,10 @@
 import datetime
-import io
 import logging
 
+from .. import parsers
 from ..backends.sync import NetworkBackend, sleep
-from ..core.content import Text
 from ..core.headers import Headers
 from ..core.request import Request
-from ..core.response import Response
-from ..core.streams import Stream
-from .. import parsers
 
 __all__ = ["Server"]
 
@@ -47,46 +43,45 @@ class HTTPConnection:
                 self._parser.feed(data)
 
             parts = []
-            while (part := self._parser.recv_request_body()) != b'':
+            while (part := self._parser.recv_request_body()) != b"":
                 if part is None:
                     data = self._stream.read(SOCKET_BUFFER_SIZE)
                     self._parser.feed(data)
                 else:
                     parts.append(part)
-            body = b''.join(parts)
+            body = b"".join(parts)
 
             request = Request(
-                method=method.decode('ascii'),
-                url=url.decode('ascii'),
-                headers=[(k.decode('ascii'), v.decode('ascii')) for k, v in headers],
-                content=body
+                method=method.decode("ascii"),
+                url=url.decode("ascii"),
+                headers=[(k.decode("ascii"), v.decode("ascii")) for k, v in headers],
+                content=body,
             )
             try:
                 response = self._endpoint(request)
-                status_line = f"{request.method} {request.url.target} [{response.status_code}]"
+                status_line = (
+                    f"{request.method} {request.url.target} [{response.status_code}]"
+                )
                 logger.info(status_line)
             except Exception:
                 import traceback
+
                 traceback.print_exc()
                 raise
             else:
                 now = datetime.datetime.now(datetime.UTC)
                 date = now.strftime("%a, %d %b %Y, %H:%M:%S GMT")
-                headers = Headers({
-                    "Server": "hip/dev",
-                    "Connection": "keep-alive",
-                    "Date": date
-                }).copy_update(response.headers)
+                headers = Headers(
+                    {"Server": "hip/dev", "Connection": "keep-alive", "Date": date}
+                ).copy_update(response.headers)
 
                 # Send the HTTP response.
                 data = self._parser.send_response_line(
-                    b'HTTP/1.1',
+                    b"HTTP/1.1",
                     response.status_code.value,
-                    response.status_code.reason_phrase.encode('ascii'),
+                    response.status_code.reason_phrase.encode("ascii"),
                 )
-                data += self._parser.send_response_headers(
-                    headers.as_byte_pairs()
-                )
+                data += self._parser.send_response_headers(headers.as_byte_pairs())
                 self._stream.write(data)
                 with response.content.open() as stream:
                     body = stream.read(SOCKET_BUFFER_SIZE)
