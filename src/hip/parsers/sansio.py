@@ -284,6 +284,9 @@ class HTTPClient:
     def keep_alive(self) -> bool:
         return self._send_keep_alive and self._recv_keep_alive
 
+    def is_idle(self) -> bool:
+        return self._client == SEND_START and self._server == WAIT
+
     def _reset(self) -> None:
         self._client = SEND_START
         self._server = WAIT
