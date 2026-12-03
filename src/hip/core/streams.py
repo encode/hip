@@ -1,6 +1,7 @@
 import io
 import os
 import types
+import typing
 
 __all__ = ["Stream"]
 
@@ -15,7 +16,7 @@ class Stream:
     def close(self) -> None:
         raise NotImplementedError()
 
-    def __enter__(self):
+    def __enter__(self) -> typing.Self:
         return self
 
     def __exit__(
@@ -23,12 +24,12 @@ class Stream:
         exc_type: type[BaseException] | None = None,
         exc_value: BaseException | None = None,
         traceback: types.TracebackType | None = None,
-    ):
+    ) -> None:
         self.close()
 
 
 class ByteStream(Stream):
-    def __init__(self, data: bytes = b""):
+    def __init__(self, data: bytes = b"") -> None:
         self._buffer = io.BytesIO(data)
         self._size = len(data)
 
@@ -40,7 +41,7 @@ class ByteStream(Stream):
 
 
 class FileStream(Stream):
-    def __init__(self, fileobj):
+    def __init__(self, fileobj: typing.BinaryIO) -> None:
         self._fileobj = fileobj
 
     def read(self, size: int = -1) -> bytes:
@@ -52,19 +53,22 @@ class FileStream(Stream):
 
 class MultiPartStream(Stream):
     def __init__(
-        self, form: list[tuple[str, str]], files: list[tuple[str, str]], boundary=""
-    ):
+        self,
+        form: list[tuple[str, str]],
+        files: list[tuple[str, str]],
+        boundary: str = "",
+    ) -> None:
         self._form = list(form)
         self._files = list(files)
         self._boundary = boundary or os.urandom(16).hex()
         # Mutable state...
         self._form_progress = list(self._form)
         self._files_progress = list(self._files)
-        self._fileobj: io.IOBase | None = None
+        self._fileobj: typing.BinaryIO | None = None
         self._complete = False
         self._buffer = io.BytesIO()
 
-    def read(self, size=-1) -> bytes:
+    def read(self, size: int = -1) -> bytes:
         sections = []
         length = 0
 

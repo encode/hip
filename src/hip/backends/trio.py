@@ -130,7 +130,9 @@ class TrioServer:
     ) -> bool | None:
         self._nursery.cancel_scope.cancel()
         try:
-            return await self._nursery_context.__aexit__(exc_type, exc_value, traceback)
+            return await self._nursery_context.__aexit__(  # type: ignore[no-any-return]
+                exc_type, exc_value, traceback
+            )
         finally:
             with trio.CancelScope(shield=True):
                 for listener in self._listeners:

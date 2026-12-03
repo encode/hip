@@ -3,7 +3,7 @@ repos:
     hooks:
       - id: mypy
         name: Mypy
-        entry: uv run --no-sync mypy src
+        entry: uv run --no-sync mypy src tests
         language: system
         types: [python]
         pass_filenames: false

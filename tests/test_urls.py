@@ -102,7 +102,8 @@ def test_url_constructor_accepts_byte_query():
 def test_url_rejects_invalid_type():
     msg = "Invalid type for url.  Expected str or hip.URL, got <class 'int'>: 123"
     with pytest.raises(TypeError, match=msg):
-        hip.URL(123)
+        # Test runtime validation of an invalid URL type.
+        hip.URL(123)  # type: ignore[arg-type]
 
 
 def test_url_target_includes_query():

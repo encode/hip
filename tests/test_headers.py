@@ -116,7 +116,8 @@ def test_header_invalid_value():
 
 def test_header_empty_value():
     with pytest.raises(ValueError):
-        hip.Headers({""})
+        # Test runtime validation of an invalid headers type.
+        hip.Headers({""})  # type: ignore[arg-type]
 
 
 def test_headers_not_equal_to_unrelated_type():
