@@ -14,6 +14,33 @@ class AsyncNetworkStream:
     async def aclose(self) -> None:
         raise NotImplementedError()  # pragma: nocover
 
+    async def __aenter__(self) -> typing.Self:
+        raise NotImplementedError()  # pragma: nocover
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None = None,
+        exc_value: BaseException | None = None,
+        traceback: types.TracebackType | None = None,
+    ) -> None:
+        raise NotImplementedError()  # pragma: nocover
+
+
+class AsyncServer:
+    host: str
+    port: int
+
+    async def __aenter__(self) -> typing.Self:
+        raise NotImplementedError  # pragma: nocover
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None = None,
+        exc_value: BaseException | None = None,
+        traceback: types.TracebackType | None = None,
+    ) -> bool | None:
+        raise NotImplementedError  # pragma: nocover
+
 
 class AsyncNetworkBackend:
     async def connect(
@@ -26,6 +53,14 @@ class AsyncNetworkBackend:
     async def connect_tls(
         self, host: str, port: int, hostname: str = ""
     ) -> AsyncNetworkStream:
+        raise NotImplementedError()  # pragma: nocover
+
+    def serve(
+        self,
+        handler: typing.Callable[[AsyncNetworkStream], typing.Awaitable[None]],
+        host: str = "127.0.0.1",
+        port: int = 0,
+    ) -> AsyncServer:
         raise NotImplementedError()  # pragma: nocover
 
 
