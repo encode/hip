@@ -1,4 +1,4 @@
-from ..core.streams import Stream
+from ..backends.base import BaseNetworkStream
 from .exceptions import ProtocolError
 
 
@@ -7,7 +7,7 @@ class ReadAheadParser:
     A buffered I/O stream, with methods for read-ahead parsing.
     """
 
-    def __init__(self, stream: Stream) -> None:
+    def __init__(self, stream: BaseNetworkStream) -> None:
         self._buffer = b""
         self._stream = stream
         self._chunk_size = 4096
