@@ -100,7 +100,9 @@ class Server:
         )
 
     def __enter__(self):
-        self._tcp_server = self.backend.serve(self.host, self.port, self.handle_stream)
+        self._tcp_server = self.backend.serve(
+            self.handle_stream, host=self.host, port=self.port
+        )
         self._tcp_server.__enter__()
         logger.info(f"Serving on http://{self.host}:{self.port} (Press CTRL+C to quit)")
         return self

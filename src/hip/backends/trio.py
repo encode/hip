@@ -82,9 +82,9 @@ class TrioBackend(AsyncNetworkBackend):
 
     def serve(
         self,
-        host: str,
-        port: int,
         handler: typing.Callable[[TrioStream], typing.Awaitable[None]],
+        host: str = "127.0.0.1",
+        port: int = 0,
     ) -> TrioServer:
         return TrioServer(host, port, handler)
 

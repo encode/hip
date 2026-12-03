@@ -11,8 +11,20 @@ def echo(stream):
 @pytest.fixture
 def server():
     net = hip.backends.NetworkBackend()
-    with net.serve("127.0.0.1", 8080, echo) as server:
+    with net.serve(echo, host="127.0.0.1", port=8080) as server:
         yield server
+
+
+def test_network_backend_serve_defaults():
+    backend = hip.backends.NetworkBackend()
+
+    with backend.serve(echo) as server:
+        assert server.host == "127.0.0.1"
+        assert server.port != 0
+
+        with backend.connect(server.host, server.port) as stream:
+            stream.write(b"Hello")
+            assert stream.read() == b"Hello"
 
 
 def test_network_backend():

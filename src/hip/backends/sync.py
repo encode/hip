@@ -203,12 +203,16 @@ class NetworkBackend:
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         sock.bind(address)
+        address = sock.getsockname()
         sock.listen(5)
         sock.setblocking(False)
         return NetworkListener(sock, address)
 
     def serve(
-        self, host: str, port: int, handler: typing.Callable[[NetworkStream], None]
+        self,
+        handler: typing.Callable[[NetworkStream], None],
+        host: str = "127.0.0.1",
+        port: int = 0,
     ) -> NetworkServer:
         listener = self.listen(host, port)
         return NetworkServer(listener, handler)

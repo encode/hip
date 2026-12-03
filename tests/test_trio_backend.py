@@ -14,7 +14,7 @@ def test_connect_serve_context_managers():
         backend = TrioBackend()
         assert repr(backend) == "<TrioBackend>"
 
-        async with backend.serve("127.0.0.1", 0, send_hello) as server:
+        async with backend.serve(send_hello) as server:
             stream = await backend.connect(server.host, server.port)
 
             async with stream:
