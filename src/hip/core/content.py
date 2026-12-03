@@ -27,7 +27,7 @@ class Content:
     def parse(self, stream: Stream) -> "Content":
         raise NotImplementedError()
 
-    def __bytes__(self):
+    def __bytes__(self) -> bytes:
         raise TypeError(
             f"Content {self.__class__.__name__} does not support a bytes interface."
         )
@@ -70,7 +70,7 @@ class JSON(Content):
 
     # dict and list style accessors, eg. for casting.
     def keys(self) -> typing.KeysView[str]:
-        return self._data.keys()
+        return typing.cast(typing.KeysView[str], self._data.keys())
 
     def __len__(self) -> int:
         return len(self._data)
@@ -81,8 +81,8 @@ class JSON(Content):
     # Built-ins.
     def __eq__(self, other: object) -> bool:
         if isinstance(other, JSON):
-            return self._data == other._data
-        return self._data == other
+            return bool(self._data == other._data)
+        return bool(self._data == other)
 
     def __str__(self) -> str:
         return self._content.decode("utf-8")

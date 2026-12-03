@@ -75,7 +75,7 @@ class StatusCode:
         511: "Network Authentication Required",
     }
 
-    def __init__(self, status_code: int):
+    def __init__(self, status_code: int) -> None:
         if status_code < 100 or status_code > 999:
             raise ValueError(f"Invalid status code {status_code!r}")
         self.value = status_code
@@ -119,8 +119,8 @@ class StatusCode:
     def as_tuple(self) -> tuple[int, bytes]:
         return (self.value, self.reason_phrase.encode("ascii"))
 
-    def __eq__(self, other) -> bool:
-        return int(self) == int(other)
+    def __eq__(self, other: object) -> bool:
+        return bool(int(self) == int(other))  # type: ignore[call-overload]
 
     def __int__(self) -> int:
         return self.value
@@ -139,7 +139,7 @@ class Response:
         *,
         headers: Headers | dict[str, str] | None = None,
         content: Content | bytes | None = None,
-    ):
+    ) -> None:
         self.status_code = (
             StatusCode(status_code)
             if not isinstance(status_code, StatusCode)
@@ -169,5 +169,5 @@ class Response:
     def body(self) -> bytes:
         return bytes(self.content)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"<Response [{self.status_code}]>"

@@ -7,8 +7,8 @@ PERCENT_ENCODED_REGEX = re.compile("(%[A-Fa-f0-9][A-Fa-f0-9])+")
 SAFE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
 
 
-def urlencode(multidict, safe=SAFE):
-    pairs = []
+def urlencode(multidict: dict[str, list[str]], safe: str = SAFE) -> str:
+    pairs: list[tuple[str, str]] = []
     for key, values in multidict.items():
         pairs.extend([(key, value) for value in values])
 
@@ -18,19 +18,19 @@ def urlencode(multidict, safe=SAFE):
     return "&".join(f"{quote(key, safe)}={quote(val, safe)}" for key, val in pairs)
 
 
-def urldecode(string):
+def urldecode(string: str) -> dict[str, list[str]]:
     parts = [part.partition("=") for part in string.split("&") if part]
     pairs = [(unquote(key), unquote(val)) for key, _, val in parts]
 
     pairs = [(k.replace("+", " "), v.replace("+", " ")) for k, v in pairs]
 
-    ret = {}
+    ret: dict[str, list[str]] = {}
     for k, v in pairs:
         ret.setdefault(k, []).append(v)
     return ret
 
 
-def quote(string, safe=SAFE):
+def quote(string: str, safe: str = SAFE) -> str:
     # Fast path if the string is already safe.
     if not string.strip(safe):
         return string
@@ -39,7 +39,7 @@ def quote(string, safe=SAFE):
     return "".join([char if char in safe else percent(char) for char in string])
 
 
-def unquote(string):
+def unquote(string: str) -> str:
     # Fast path if the string is not quoted.
     if "%" not in string:
         return string
@@ -69,5 +69,5 @@ def unquote(string):
     return "".join(parts)
 
 
-def percent(c):
-    return "".join(f"%{b:02X}" for b in c.encode("utf-8"))
+def percent(char: str) -> str:
+    return "".join(f"%{b:02X}" for b in char.encode("utf-8"))

@@ -377,7 +377,7 @@ def encode_host(host: str) -> str:
 
     elif not host.isascii():
         try:
-            import idna  # type: ignore
+            import idna
         except ImportError:
             raise InvalidURL(
                 f"Cannot handle URL with IDNA hostname: {host!r}. "

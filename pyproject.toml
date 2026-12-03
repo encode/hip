@@ -32,3 +32,25 @@ dev = [
 [build-system]
 requires = ["uv_build>=0.13.0,<0.14.0"]
 build-backend = "uv_build"
+
+[tool.mypy]
+strict = true
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+disallow_untyped_defs = false
+check_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = [
+    "hip.client.*",
+    "hip.server.*",
+    "hip.parsers.*",
+    "tests.test_client",
+    "tests.test_server",
+    "tests.test_pool",
+    "tests.test_network",
+    "tests.test_parsers",
+    "tests.parsers.*",
+]
+ignore_errors = true
