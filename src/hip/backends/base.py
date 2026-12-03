@@ -26,6 +26,9 @@ class AsyncNetworkStream:
         raise NotImplementedError()  # pragma: nocover
 
 
+AsyncStreamT = typing.TypeVar("AsyncStreamT", bound=AsyncNetworkStream)
+
+
 class AsyncServer:
     host: str
     port: int
@@ -42,22 +45,22 @@ class AsyncServer:
         raise NotImplementedError  # pragma: nocover
 
 
-class AsyncNetworkBackend:
+class AsyncNetworkBackend(typing.Generic[AsyncStreamT]):
     async def connect(
         self,
         host: str,
         port: int,
-    ) -> AsyncNetworkStream:
+    ) -> AsyncStreamT:
         raise NotImplementedError()  # pragma: nocover
 
     async def connect_tls(
         self, host: str, port: int, hostname: str = ""
-    ) -> AsyncNetworkStream:
+    ) -> AsyncStreamT:
         raise NotImplementedError()  # pragma: nocover
 
     def serve(
         self,
-        handler: typing.Callable[[AsyncNetworkStream], typing.Awaitable[None]],
+        handler: typing.Callable[[AsyncStreamT], typing.Awaitable[None]],
         host: str = "127.0.0.1",
         port: int = 0,
     ) -> AsyncServer:

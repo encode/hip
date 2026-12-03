@@ -55,7 +55,7 @@ class TrioStream(AsyncNetworkStream):
         return f"<TrioStream{description}>"
 
 
-class TrioBackend(AsyncNetworkBackend):
+class TrioBackend(AsyncNetworkBackend[TrioStream]):
     def __init__(self, ssl_ctx: ssl.SSLContext | None = None) -> None:
         self._ssl_ctx = self.create_default_context() if ssl_ctx is None else ssl_ctx
 
