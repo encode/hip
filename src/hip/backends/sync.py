@@ -55,6 +55,9 @@ class NetworkStream(Stream):
                 pass
             self._socket.close()
 
+    def is_closed(self) -> bool:
+        return self._is_closed
+
     def __repr__(self) -> str:
         description = ""
         description += " TLS" if self._is_tls else ""

@@ -3,14 +3,14 @@ import types
 import typing
 import zlib
 
-from ..backends.sync import Lock, NetworkBackend
+from .. import parsers
+from ..backends.sync import NetworkBackend
 from ..core.content import Content
 from ..core.headers import Headers
 from ..core.request import Method, Request
 from ..core.response import Response, StatusCode
 from ..core.streams import Stream
 from ..core.urls import URL
-from ..parsers import HTTPParser
 from .transport import SendContext, Transport
 
 __all__ = ["Connection", "GZipStream", "open_connection"]
@@ -20,8 +20,8 @@ class Connection(Transport):
     def __init__(self, stream: Stream, origin: URL | str):
         self._stream = stream
         self._origin = URL(origin) if not isinstance(origin, URL) else origin
-        self._request_lock = Lock()
-        self._parser = HTTPParser(stream, mode="CLIENT")
+        # self._request_lock = Lock()
+        self._parser = parsers.HTTPClient()
 
     # API for connection pool management...
     def origin(self) -> URL:
@@ -31,13 +31,14 @@ class Connection(Transport):
         return self._parser.is_idle()
 
     def is_expired(self) -> bool:
-        return self._parser.is_idle() and self._parser.keepalive_expired()
+        return False
+        # return self._parser.is_idle() and self._parser.keepalive_expired()
 
     def is_closed(self) -> bool:
-        return self._parser.is_closed()
+        return self._stream.is_closed()
 
     def description(self) -> str:
-        return self._parser.description()
+        return "closed" if self.is_closed() else "idle" if self.is_idle() else "active"
 
     # API entry points...
     def send(self, request: Request) -> SendContext:
@@ -50,8 +51,8 @@ class Connection(Transport):
         return SendContext((code, headers, stream))
 
     def close(self) -> None:
-        with self._request_lock:
-            self._close()
+        # with self._request_lock:
+        self._stream.close()
 
     # Top-level API for working directly with a connection.
     def request(
@@ -72,34 +73,44 @@ class Connection(Transport):
         method = bytes(request.method)
         target = request.url.target.encode("ascii")
         protocol = b"HTTP/1.1"
-        self._parser.send_method_line(method, target, protocol)
+        data = self._parser.send_request_line(method, target, protocol)
         headers = request.headers.as_byte_pairs()
-        self._parser.send_headers(headers)
+        data += self._parser.send_request_headers(headers)
+        self._stream.write(data)
 
     def _send_body(self, request: Request) -> None:
         with request.content.open() as stream:
-            while data := stream.read(64 * 1024):
-                self._parser.send_body(data)
-        self._parser.send_body(b"")
+            while body := stream.read(64 * 1024):
+                data = self._parser.send_request_body(body)
+                self._stream.write(data)
+        self._parser.send_request_body(b"")
 
     # Receive the response...
     def _recv_head(self) -> tuple[StatusCode, Headers]:
-        _, code, _ = self._parser.recv_status_line()
-        h = self._parser.recv_headers()
-        status_code = StatusCode(code)
-        headers = Headers([(k.decode("ascii"), v.decode("ascii")) for k, v in h])
-        return status_code, headers
+        while (line := self._parser.recv_response_line()) is None:
+            data = self._stream.read(64 * 1024)
+            self._parser.feed(data)
+
+        _, code, _ = line
+
+        while (headers := self._parser.recv_response_headers()) is None:
+            data = self._stream.read(64 * 1024)
+            self._parser.feed(data)
+
+        s = StatusCode(code)
+        h = Headers([(k.decode("ascii"), v.decode("ascii")) for k, v in headers])
+        return s, h
 
     def _recv_body(self, headers) -> Stream:
-        stream: Stream = ResponseStream(self._parser)
+        stream: Stream = ResponseStream(self._stream, self._parser)
         content_encoding = headers.get("Content-Encoding", "")
         if content_encoding.lower() == "gzip":
             stream = GZipStream(stream)
         return stream
 
     # Request/response cycle complete...
-    def _close(self) -> None:
-        self._parser.close()
+    # def _close(self) -> None:
+    #     self._parser.close()
 
     # Builtins...
     def __repr__(self) -> str:
@@ -182,7 +193,8 @@ class GZipStream(Stream):
 
 
 class ResponseStream(Stream):
-    def __init__(self, parser: HTTPParser):
+    def __init__(self, stream: Stream, parser: parsers.HTTPClient):
+        self._stream = stream
         self._parser = parser
         self._buffer = io.BytesIO()
         self._finished = False
@@ -204,7 +216,10 @@ class ResponseStream(Stream):
 
         # Read each chunk in turn.
         while (size < 0) or (length < size):
-            section = self._parser.recv_body()
+            while (section := self._parser.recv_response_body()) is None:
+                data = self._stream.read(64 * 1024)
+                self._parser.feed(data)
+
             sections.append(section)
             length += len(section)
             if section == b"":
@@ -222,4 +237,6 @@ class ResponseStream(Stream):
 
     def close(self) -> None:
         self._buffer.close()
-        self._parser.complete()
+        if not self._parser.keep_alive():
+            self._stream.close()
+        # self._parser.complete()
