@@ -1,7 +1,7 @@
 import enum
 import time
 
-from ..core.streams import Stream
+from ..backends.base import BaseNetworkStream
 from .exceptions import ProtocolError
 from .readahead import ReadAheadParser
 
@@ -63,7 +63,7 @@ class HTTPParser:
     client.close()
     """
 
-    def __init__(self, stream: Stream, mode: str) -> None:
+    def __init__(self, stream: BaseNetworkStream, mode: str) -> None:
         self.stream = stream
         self.parser = ReadAheadParser(stream)
         self.mode = {"CLIENT": Mode.CLIENT, "SERVER": Mode.SERVER}[mode]

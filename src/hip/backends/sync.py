@@ -12,11 +12,12 @@ import typing
 import truststore
 
 from ..core.streams import Stream
+from .base import BaseNetworkBackend, BaseNetworkServer, BaseNetworkStream
 
 __all__ = ["NetworkBackend", "NetworkStream", "sleep", "timeout"]
 
 
-class NetworkStream(Stream):
+class NetworkStream(BaseNetworkStream, Stream):
     def __init__(self, sock: socket.socket, address: tuple[str, int]) -> None:
         self._socket = sock
         self._address = address
@@ -115,7 +116,7 @@ class NetworkListener:
         self.close()
 
 
-class NetworkServer:
+class NetworkServer(BaseNetworkServer):
     def __init__(
         self, listener: NetworkListener, handler: typing.Callable[[NetworkStream], None]
     ) -> None:
@@ -168,14 +169,14 @@ class NetworkServer:
             self._streams.remove(stream)
 
 
-class NetworkBackend:
+class NetworkBackend(BaseNetworkBackend):
     def __init__(self, ssl_ctx: ssl.SSLContext | None = None) -> None:
         self._ssl_ctx = self.create_default_context() if ssl_ctx is None else ssl_ctx
 
     def create_default_context(self) -> ssl.SSLContext:
         return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
 
-    def connect(self, host: str, port: int) -> NetworkStream:
+    def connect(self, host: str, port: int) -> BaseNetworkStream:
         """
         Connect to the given address, returning a NetworkStream instance.
         """
@@ -184,7 +185,9 @@ class NetworkBackend:
         sock = socket.create_connection(address, timeout=timeout)
         return NetworkStream(sock, address)
 
-    def connect_tls(self, host: str, port: int, hostname: str = "") -> NetworkStream:
+    def connect_tls(
+        self, host: str, port: int, hostname: str = ""
+    ) -> BaseNetworkStream:
         """
         Connect to the given address, returning a NetworkStream instance.
         """
@@ -203,13 +206,17 @@ class NetworkBackend:
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         sock.bind(address)
+        address = sock.getsockname()
         sock.listen(5)
         sock.setblocking(False)
         return NetworkListener(sock, address)
 
     def serve(
-        self, host: str, port: int, handler: typing.Callable[[NetworkStream], None]
-    ) -> NetworkServer:
+        self,
+        handler: typing.Callable[[BaseNetworkStream], None],
+        host: str = "127.0.0.1",
+        port: int = 0,
+    ) -> BaseNetworkServer:
         listener = self.listen(host, port)
         return NetworkServer(listener, handler)
 
