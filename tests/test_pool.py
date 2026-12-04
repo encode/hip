@@ -74,6 +74,29 @@ def test_connection_pool_cannot_request_after_closed():
         pool.request("GET", "http://example.com")
 
 
+def test_connection_pool_removes_expired_connections():
+    class ExpiredConnection:
+        closed = False
+
+        def is_expired(self):
+            return True
+
+        def close(self):
+            self.closed = True
+
+        def is_closed(self):
+            return self.closed
+
+    with hip.client.ConnectionPool() as pool:
+        connection = ExpiredConnection()
+        pool._connections.append(connection)
+
+        pool._cleanup()
+
+        assert connection.closed
+        assert connection not in pool.connections
+
+
 def test_connection_pool_should_have_managed_lifespan(server):
     pool = hip.client.ConnectionPool()
     with pytest.warns(UserWarning):
