@@ -7,6 +7,8 @@ import typing
 import trio
 import truststore
 
+from .base import AsyncServer
+
 if typing.TYPE_CHECKING:
     from typing import Self
 
@@ -53,7 +55,7 @@ class TrioStream(AsyncNetworkStream):
         return f"<TrioStream{description}>"
 
 
-class TrioBackend(AsyncNetworkBackend):
+class TrioBackend(AsyncNetworkBackend[TrioStream]):
     def __init__(self, ssl_ctx: ssl.SSLContext | None = None) -> None:
         self._ssl_ctx = self.create_default_context() if ssl_ctx is None else ssl_ctx
 
@@ -82,17 +84,17 @@ class TrioBackend(AsyncNetworkBackend):
 
     def serve(
         self,
-        host: str,
-        port: int,
         handler: typing.Callable[[TrioStream], typing.Awaitable[None]],
-    ) -> TrioServer:
+        host: str = "127.0.0.1",
+        port: int = 0,
+    ) -> AsyncServer:
         return TrioServer(host, port, handler)
 
     def __repr__(self) -> str:
         return "<TrioBackend>"
 
 
-class TrioServer:
+class TrioServer(AsyncServer):
     def __init__(
         self,
         host: str,
