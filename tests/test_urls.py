@@ -10,6 +10,17 @@ def test_url():
     assert str(url) == "https://www.example.com/"
 
 
+def test_url_encodes_idna_hostname():
+    url = hip.URL("https://müller.de")
+
+    assert url.host == "xn--mller-kva.de"
+
+
+def test_url_rejects_invalid_idna_hostname():
+    with pytest.raises(ValueError, match="Invalid IDNA hostname"):
+        hip.URL("https://müller..de")
+
+
 def test_url_repr():
     url = hip.URL("https://www.example.com/")
     assert repr(url) == "<URL 'https://www.example.com/'>"

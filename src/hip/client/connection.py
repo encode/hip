@@ -4,6 +4,7 @@ import typing
 import zlib
 
 from .. import parsers
+from ..backends.base import BaseNetworkStream
 from ..backends.sync import NetworkBackend
 from ..core.content import Content
 from ..core.headers import Headers
@@ -17,7 +18,7 @@ __all__ = ["Connection", "GZipStream", "open_connection"]
 
 
 class Connection(Transport):
-    def __init__(self, stream: Stream, origin: URL | str):
+    def __init__(self, stream: BaseNetworkStream, origin: URL | str):
         self._stream = stream
         self._origin = URL(origin) if not isinstance(origin, URL) else origin
         # self._request_lock = Lock()

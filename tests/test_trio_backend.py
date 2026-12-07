@@ -7,15 +7,15 @@ from hip.backends.trio import TrioBackend, TrioStream
 
 
 def test_connect_serve_context_managers():
-    async def send_hello(stream):
+    async def send_hello(stream: TrioStream) -> None:
         await stream.write(b"hello")
 
     async def run():
         backend = TrioBackend()
         assert repr(backend) == "<TrioBackend>"
 
-        async with backend.serve("127.0.0.1", 0, send_hello) as server:
-            stream = await backend.connect(server.host, server.port)
+        async with backend.serve(send_hello) as server:
+            stream: TrioStream = await backend.connect(server.host, server.port)
 
             async with stream:
                 with pytest.raises(ValueError, match="Size must be greater than zero"):
