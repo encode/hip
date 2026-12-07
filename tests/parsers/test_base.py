@@ -124,9 +124,40 @@ def test_bytes_parser_read_until_needs_feeds():
     assert p.read_some(max_size=10_000) == b""
 
 
-def test_bytes_parser_read_until_exception():
+def test_bytes_parser_read_until_closed_before_marker():
     p = hip.parsers.BaseParser()
+    p.feed(b"...")
     p.feed(b"")
 
     with pytest.raises(hip.parsers.ProtocolError):
         assert p.read_until(b"\r\n", max_size=5_000)
+
+
+def test_bytes_parser_read_until_exception():
+    # Boundary just over limits, closed
+    p = hip.parsers.BaseParser()
+    p.feed(b"0123456789\r\n")
+    p.feed(b"")
+
+    with pytest.raises(hip.parsers.ProtocolError):
+        assert p.read_until(b"\r\n", max_size=9)
+
+    # Boundary just over limits, unclosed
+    p = hip.parsers.BaseParser()
+    p.feed(b"0123456789\r\n")
+
+    with pytest.raises(hip.parsers.ProtocolError):
+        assert p.read_until(b"\r\n", max_size=9)
+
+    # Boundary just within limits, closed
+    p = hip.parsers.BaseParser()
+    p.feed(b"123456789\r\n")
+    p.feed(b"")
+
+    assert p.read_until(b"\r\n", max_size=9) == b"123456789"
+
+    # Boundary just within limits, unclosed
+    p = hip.parsers.BaseParser()
+    p.feed(b"123456789\r\n")
+
+    assert p.read_until(b"\r\n", max_size=9) == b"123456789"

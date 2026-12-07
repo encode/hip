@@ -52,16 +52,14 @@ class BaseParser:
 
         Raises a `ProtocolError` if the marker cannot be found.
         """
-        if self._cursor >= len(self._buffer):
-            if self._closed:
-                raise ProtocolError()
-            return None
-
         start_point = self._cursor
         end_point = max_size + len(marker)
         idx = self._buffer.find(marker, start_point, end_point)
         if idx < 0:
             self._cursor = max(0, len(self._buffer) - len(marker))
+
+            if self._closed or len(self._buffer) > end_point:
+                raise ProtocolError()
             return None
 
         read, unread = self._buffer[:idx], self._buffer[idx + len(marker) :]
