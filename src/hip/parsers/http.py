@@ -1,452 +1,561 @@
-import enum
-import time
+from .base import BaseParser, ProtocolError
 
-from ..backends.base import BaseNetworkStream
-from .exceptions import ProtocolError
-from .readahead import ReadAheadParser
+# Validate body matches 'Content-Length'
+# Validate 'Host' header
 
-__all__ = ["HTTPParser", "Mode", "ProtocolError"]
+# 'HEAD' responses
+#
+# 'Connection: upgrade' / 101
+# 'CONNECT' support / 2xx
+# 'Transfer-Encoding: chunked' - chunk extensions
+# 'Transfer-Encoding: chunked' - trailing headers
+# 1xx responses
+#
+# 'HTTP/1.0' support (keep alive off, different body framing)
 
+# Note. We don't support pipelining. Because we shouldn't.
 
-class State(enum.Enum):
-    WAIT = 0
-    SEND_METHOD_LINE = 1
-    SEND_STATUS_LINE = 2
-    SEND_HEADERS = 3
-    SEND_BODY = 4
-    RECV_METHOD_LINE = 5
-    RECV_STATUS_LINE = 6
-    RECV_HEADERS = 7
-    RECV_BODY = 8
-    DONE = 9
-    CLOSED = 10
+WAIT = 0
+SEND_START = 1
+SEND_HEADERS = 2
+SEND_BODY = 3
+SEND_COMPLETE = 4
 
+# Internal state to track how the HTTP request/response body is sent.
+USE_CONTENT_LENGTH = 0
+USE_TE_CHUNKED = 1
 
-class Mode(enum.Enum):
-    CLIENT = 0
-    SERVER = 1
+# Internal states for `Transfer-Encoding: chunked`
+TE_FRAME_START = 0
+TE_FRAME_DATA = 1
+TE_FRAME_NEXT = 2
+TE_FRAME_END = 3
 
-
-# The usual transitions will be...
-
-# IDLE, IDLE
-# SEND_HEADERS, IDLE
-# SEND_BODY, IDLE
-# DONE, IDLE
-# DONE, SEND_HEADERS
-# DONE, SEND_BODY
-# DONE, DONE
-
-# Then either back to IDLE, IDLE
-# or move to CLOSED, CLOSED
-
-# 1. It is also valid for the server to start
-#    sending the response without waiting for the
-#    complete request.
-# 2. 1xx status codes are interim states, and
-#    transition from SEND_HEADERS back to IDLE
-# 3. ...
+# Buffer limits...
+MAX_REQUEST_LINE_SIZE = 16384  # Maximum size of 'GET /path?search=blue HTTP/1.1'.
+MAX_RESPONSE_LINE_SIZE = 1024  # Maximum size of 'HTTP/1.1 200 OK'.
+MAX_HEADERS_SIZE = 65536  # Maximum size of the request or response headers.
+MAX_BODY_BUFFER = 65536  # Limit individual part sizes while returning body.
 
 
-class HTTPParser:
-    """
-    Usage...
+def _validate_request_line(data: bytes) -> tuple[bytes, bytes, bytes]:
+    try:
+        method, url, protocol = data.split(b" ", 2)
+    except ValueError:
+        raise ProtocolError("Invalid request line")
 
-    client = HTTPParser(writer, reader)
-    client.send_method_line()
-    client.send_headers()
-    client.send_body()
-    client.recv_status_line()
-    client.recv_headers()
-    client.recv_body()
-    client.complete()
-    client.close()
-    """
+    if method.strip() == b"" or len(method) > 20:
+        raise ProtocolError("Invalid method")
+    if url.strip() == b"" or len(url) > 16384:
+        raise ProtocolError("Invalid url")
+    if protocol != b"HTTP/1.1" and protocol != b"HTTP/1.0":
+        raise ProtocolError("Invalid protocol")
 
-    def __init__(self, stream: BaseNetworkStream, mode: str) -> None:
-        self.stream = stream
-        self.parser = ReadAheadParser(stream)
-        self.mode = {"CLIENT": Mode.CLIENT, "SERVER": Mode.SERVER}[mode]
-        self.keepalive_duration = 5.0
+    return method, url, protocol
 
-        # Track state...
-        if self.mode == Mode.CLIENT:
-            self.send_state: State = State.SEND_METHOD_LINE
-            self.recv_state: State = State.WAIT
+
+def _validate_status_line(data: bytes) -> tuple[bytes, int, bytes]:
+    try:
+        protocol, status_code, reason = data.split(b" ", 2)
+    except ValueError:
+        raise ProtocolError("Invalid status line")
+
+    if protocol != b"HTTP/1.1" and protocol != b"HTTP/1.0":
+        raise ProtocolError("Invalid protocol")
+
+    if len(status_code) != 3:
+        raise ProtocolError("Invalid status code")
+    try:
+        status = int(status_code)
+    except ValueError:
+        raise ProtocolError("Invalid status code")
+    if not 100 <= status <= 999:
+        raise ProtocolError("Invalid status code")
+
+    return protocol, status, reason
+
+
+def _validate_headers(data: bytes) -> list[tuple[bytes, bytes]]:
+    headers = []
+    for line in data.split(b"\r\n"):
+        try:
+            name, value = line.split(b":", 1)
+        except ValueError:
+            raise ProtocolError("Invalid header")
+        headers.append((name, value.strip()))
+    return headers
+
+
+def _validate_content_length(headers: list[tuple[bytes, bytes]]) -> int:
+    for key, val in headers:
+        if key.lower() == b"content-length":
+            return int(val)
+    return 0
+
+
+def _validate_keep_alive(headers: list[tuple[bytes, bytes]]) -> bool:
+    for key, val in headers:
+        if key.lower() == b"connection":
+            return val.lower() == b"keep-alive"
+    return True
+
+
+def _validate_data_transfer_mode(headers: list[tuple[bytes, bytes]]) -> int:
+    for key, val in headers:
+        if key.lower() == b"transfer-encoding" and val == b"chunked":
+            return USE_TE_CHUNKED
+    return USE_CONTENT_LENGTH
+
+
+class HTTPClient:
+    def __init__(self):
+        self._parser = BaseParser()
+
+        self._client = SEND_START
+        self._server = WAIT
+
+        # Switch for Content-Length vs Transfer-Encoding: chunked.
+        self._send_mode = USE_CONTENT_LENGTH
+        self._recv_mode = USE_CONTENT_LENGTH
+
+        # Track byte sent/recv counts.
+        self._send_count = 0
+        self._recv_count = 0
+
+        # Track Connection state.
+        self._send_keep_alive = True
+        self._recv_keep_alive = True
+
+        # Track Content-Length state.
+        self._send_content_length = 0
+        self._recv_content_length = 0
+
+        # Track Transfer-Encoding state.
+        self._recv_te_state = TE_FRAME_START
+        self._recv_te_frame_size = 0
+        self._recv_te_frame_count = 0
+
+    def send_request_line(self, method: bytes, target: bytes, protocol: bytes) -> bytes:
+        if self._client != SEND_START:
+            raise RuntimeError("Called 'send_request_line' out of sequence.")
+
+        data = b"%b %b %b\r\n" % (method, target, protocol)
+
+        self._client = SEND_HEADERS
+        self._server = SEND_START
+
+        return data
+
+    def send_request_headers(self, headers: list[tuple[bytes, bytes]]) -> bytes:
+        if self._client != SEND_HEADERS:
+            raise RuntimeError("Called 'send_request_headers' out of sequence.")
+
+        self._send_content_length = _validate_content_length(headers)
+        self._send_keep_alive = _validate_keep_alive(headers)
+        self._send_mode = _validate_data_transfer_mode(headers)
+
+        lines = [b"%b: %b\r\n" % (name, value) for name, value in headers]
+        lines.append(b"\r\n")
+        data = b"".join(lines)
+
+        self._client = SEND_BODY
+
+        return data
+
+    def send_request_body(self, body: bytes) -> bytes:
+        if self._client != SEND_BODY:
+            raise RuntimeError("Called 'send_request_body' out of sequence.")
+
+        if self._send_mode == USE_CONTENT_LENGTH:
+            part = body
         else:
-            self.recv_state = State.RECV_METHOD_LINE
-            self.send_state = State.WAIT
+            part = b"%X\r\n%b\r\n" % (len(body), body)
 
-        # Track message framing...
-        self.send_content_length: int | None = 0
-        self.recv_content_length: int | None = 0
-        self.send_seen_length = 0
-        self.recv_seen_length = 0
-
-        # Track connection keep alive...
-        self.send_keep_alive = True
-        self.recv_keep_alive = True
-        self.keepalive_until: float | None = None
-
-        # Special states...
-        self.processing_1xx = False
-
-    def send_method_line(self, method: bytes, target: bytes, protocol: bytes) -> None:
-        """
-        Send the initial request line:
-
-        >>> p.send_method_line(b'GET', b'/', b'HTTP/1.1')
-
-        Sending state will switch to SEND_HEADERS state.
-        """
-        # Scrub connection keepalive
-        self.keepalive_until = None
-
-        if self.send_state != State.SEND_METHOD_LINE:
-            msg = f"Called 'send_method_line' in invalid state {self.send_state}"
-            raise ProtocolError(msg)
-
-        # Send initial request line, eg. "GET / HTTP/1.1"
-        if protocol != b"HTTP/1.1":
-            raise ProtocolError("Sent unsupported protocol version")
-        data = b" ".join([method, target, protocol]) + b"\r\n"
-        self.stream.write(data)
-
-        self.send_state = State.SEND_HEADERS
-        self.recv_state = State.RECV_STATUS_LINE
-
-    def send_status_line(
-        self, protocol: bytes, status_code: int, reason: bytes
-    ) -> None:
-        """
-        Send the initial response line:
-
-        >>> p.send_method_line(b'HTTP/1.1', 200, b'OK')
-
-        Sending state will switch to SEND_HEADERS state.
-        """
-        if self.send_state != State.SEND_STATUS_LINE:
-            msg = f"Called 'send_status_line' in invalid state {self.send_state}"
-            raise ProtocolError(msg)
-
-        # Send initial request line, eg. "GET / HTTP/1.1"
-        if protocol != b"HTTP/1.1":
-            raise ProtocolError("Sent unsupported protocol version")
-        status_code_bytes = str(status_code).encode("ascii")
-        data = b" ".join([protocol, status_code_bytes, reason]) + b"\r\n"
-        self.stream.write(data)
-
-        self.send_state = State.SEND_HEADERS
-
-    def send_headers(self, headers: list[tuple[bytes, bytes]]) -> None:
-        """
-        Send the request headers:
-
-        >>> p.send_headers([(b'Host', b'www.example.com')])
-
-        Sending state will switch to SEND_BODY state.
-        """
-        if self.send_state != State.SEND_HEADERS:
-            msg = f"Called 'send_headers' in invalid state {self.send_state}"
-            raise ProtocolError(msg)
-
-        # Update header state
-        seen_host = False
-        for name, value in headers:
-            lname = name.lower()
-            if lname == b"host":
-                seen_host = True
-            elif lname == b"content-length":
-                self.send_content_length = bounded_int(
-                    value, max_digits=20, exc_text="Sent invalid Content-Length"
-                )
-            elif lname == b"connection" and value == b"close":
-                self.send_keep_alive = False
-            elif lname == b"transfer-encoding" and value == b"chunked":
-                self.send_content_length = None
-
-        if self.mode == Mode.CLIENT and not seen_host:
-            raise ProtocolError("Request missing 'Host' header")
-
-        # Send request headers
-        lines = [name + b": " + value + b"\r\n" for name, value in headers]
-        data = b"".join(lines) + b"\r\n"
-        self.stream.write(data)
-
-        self.send_state = State.SEND_BODY
-
-    def send_body(self, body: bytes) -> None:
-        """
-        Send the request body. An empty bytes argument indicates the end of the stream:
-
-        >>> p.send_body(b'')
-
-        Sending state will switch to DONE.
-        """
-        if self.send_state != State.SEND_BODY:
-            msg = f"Called 'send_body' in invalid state {self.send_state}"
-            raise ProtocolError(msg)
-
-        if self.send_content_length is None:
-            # Transfer-Encoding: chunked
-            self.send_seen_length += len(body)
-            marker = f"{len(body):x}\r\n".encode("ascii")
-            self.stream.write(marker + body + b"\r\n")
-
-        else:
-            # Content-Length: xxx
-            self.send_seen_length += len(body)
-            if self.send_seen_length > self.send_content_length:
-                msg = "Too much data sent for declared Content-Length"
-                raise ProtocolError(msg)
-            if self.send_seen_length < self.send_content_length and body == b"":
-                msg = "Not enough data sent for declared Content-Length"
-                raise ProtocolError(msg)
-            if body:
-                self.stream.write(body)
+        self._send_count += len(part)
 
         if body == b"":
-            # Handle body close
-            self.send_state = State.DONE
+            self._client = SEND_COMPLETE
+            if self._server == SEND_COMPLETE and self.keep_alive():
+                self._reset()
 
-    def recv_method_line(self) -> tuple[bytes, bytes, bytes]:
-        """
-        Receive the initial request method line:
+        return part
 
-        >>> method, target, protocol = p.recv_method_line()
+    def recv_response_line(self) -> tuple[bytes, int, bytes] | None:
+        if self._server != SEND_START:
+            raise RuntimeError("Called 'recv_response_line' out of sequence.")
 
-        Receive state will switch to RECV_HEADERS.
+        if (data := self._parser.read_until(b"\r\n", MAX_RESPONSE_LINE_SIZE)) is None:
+            return None
 
-        Raises:
+        protocol, status, reason = _validate_status_line(data)
 
-        EOFError: The connection closes before any request-line bytes arrive.
-        ProtocolError: The parser is in an invalid state, a started line ends before
-            CRLF, the line is too long, or the protocol version is unsupported.
-        """
-        # Scrub connection keepalive
-        self.keepalive_until = None
+        self._server = SEND_HEADERS
 
-        if self.recv_state != State.RECV_METHOD_LINE:
-            msg = f"Called 'recv_method_line' in invalid state {self.recv_state}"
-            raise ProtocolError(msg)
+        return protocol, status, reason
 
-        # Read initial response line, eg. "GET / HTTP/1.1"
-        exc_text = "reading request method line"
-        line = self.parser.read_until(
-            b"\r\n",
-            max_size=4096,
-            exc_text=exc_text,
-            allow_empty_eof=True,
-        )
+    def recv_response_headers(self) -> list[tuple[bytes, bytes]] | None:
+        if self._server != SEND_HEADERS:
+            raise RuntimeError("Called 'recv_response_headers' out of sequence.")
 
-        method, target, protocol = line.split(b" ", 2)
-        if protocol != b"HTTP/1.1":
-            raise ProtocolError("Received unsupported protocol version")
+        if (data := self._parser.read_until(b"\r\n\r\n", MAX_HEADERS_SIZE)) is None:
+            return None
 
-        self.recv_state = State.RECV_HEADERS
-        self.send_state = State.SEND_STATUS_LINE
-        return method, target, protocol
+        headers = _validate_headers(data)
+        self._recv_content_length = _validate_content_length(headers)
+        self._recv_keep_alive = _validate_keep_alive(headers)
+        self._recv_mode = _validate_data_transfer_mode(headers)
 
-    def recv_status_line(self) -> tuple[bytes, int, bytes]:
-        """
-        Receive the initial response status line:
+        self._server = SEND_BODY
 
-        >>> protocol, status_code, reason_phrase = p.recv_status_line()
-
-        Receive state will switch to RECV_HEADERS.
-        """
-        if self.recv_state != State.RECV_STATUS_LINE:
-            msg = f"Called 'recv_status_line' in invalid state {self.recv_state}"
-            raise ProtocolError(msg)
-
-        # Read initial response line, eg. "HTTP/1.1 200 OK"
-        exc_text = "reading response status line"
-        line = self.parser.read_until(b"\r\n", max_size=4096, exc_text=exc_text)
-        protocol, status_code_str, reason_phrase = line.split(b" ", 2)
-        if protocol != b"HTTP/1.1":
-            raise ProtocolError("Received unsupported protocol version")
-
-        status_code = bounded_int(
-            status_code_str, max_digits=3, exc_text="Received invalid status code"
-        )
-        if status_code < 100:
-            raise ProtocolError("Received invalid status code")
-        # 1xx status codes preceed the final response status code
-        self.processing_1xx = status_code < 200
-
-        self.recv_state = State.RECV_HEADERS
-        return protocol, status_code, reason_phrase
-
-    def recv_headers(self) -> list[tuple[bytes, bytes]]:
-        """
-        Receive the response headers:
-
-        >>> headers = p.recv_status_line()
-
-        Receive state will switch to RECV_BODY by default.
-        Receive state will revert to RECV_STATUS_CODE for interim 1xx responses.
-        """
-        if self.recv_state != State.RECV_HEADERS:
-            msg = f"Called 'recv_headers' in invalid state {self.recv_state}"
-            raise ProtocolError(msg)
-
-        # Read response headers
-        headers = []
-        exc_text = "reading response headers"
-        while line := self.parser.read_until(b"\r\n", max_size=4096, exc_text=exc_text):
-            name, value = line.split(b":", 1)
-            value = value.strip(b" ")
-            headers.append((name, value))
-
-        # Update header state
-        seen_host = False
-        for name, value in headers:
-            lname = name.lower()
-            if lname == b"host":
-                seen_host = True
-            elif lname == b"content-length":
-                self.recv_content_length = bounded_int(
-                    value, max_digits=20, exc_text="Received invalid Content-Length"
-                )
-            elif lname == b"connection" and value == b"close":
-                self.recv_keep_alive = False
-            elif lname == b"transfer-encoding" and value == b"chunked":
-                self.recv_content_length = None
-
-        if self.mode == Mode.SERVER and not seen_host:
-            raise ProtocolError("Request missing 'Host' header")
-
-        if self.processing_1xx:
-            # 1xx status codes preceed the final response status code
-            self.processing_1xx = False
-            self.recv_state = State.RECV_STATUS_LINE
-        else:
-            self.recv_state = State.RECV_BODY
         return headers
 
-    def recv_body(self) -> bytes:
-        """
-        Receive the response body. An empty byte string indicates the end of the stream:
+    def recv_response_body(self) -> bytes | None:
+        if self._server != SEND_BODY:
+            raise RuntimeError("Called 'recv_response_body' out of sequence.")
 
-        >>> buffer = bytearray()
-        >>> while body := p.recv_body()
-        >>>     buffer.extend(body)
-
-        The server will switch to DONE.
-        """
-        if self.recv_state != State.RECV_BODY:
-            msg = f"Called 'recv_body' in invalid state {self.recv_state}"
-            raise ProtocolError(msg)
-
-        if self.recv_content_length is None:
-            # Transfer-Encoding: chunked
-            exc_text = "reading chunk size"
-            line = self.parser.read_until(b"\r\n", max_size=4096, exc_text=exc_text)
-            sizestr, _, _ = line.partition(b";")
-
-            exc_text = "Received invalid chunk size"
-            size = bounded_hex(sizestr, max_digits=8, exc_text=exc_text)
-            if size > 0:
-                body = self.parser.read(size=size)
-                exc_text = "reading chunk data"
-                self.parser.read_until(b"\r\n", max_size=2, exc_text=exc_text)
-                self.recv_seen_length += len(body)
-            else:
-                body = b""
-                exc_text = "reading chunk termination"
-                self.parser.read_until(b"\r\n", max_size=2, exc_text=exc_text)
-
+        if self._recv_mode == USE_CONTENT_LENGTH:
+            body = self._recv_body_content_length()
         else:
-            # Content-Length: xxx
-            remaining = self.recv_content_length - self.recv_seen_length
-            size = min(remaining, 4096)
-            body = self.parser.read(size=size)
-            self.recv_seen_length += len(body)
-            if self.recv_seen_length < self.recv_content_length and body == b"":
-                msg = "Not enough data received for declared Content-Length"
-                raise ProtocolError(msg)
+            body = self._recv_body_te_chunked()
 
         if body == b"":
-            # Handle body close
-            self.recv_state = State.DONE
+            if (
+                self._recv_mode == USE_CONTENT_LENGTH
+                and self._recv_count < self._recv_content_length
+            ):
+                raise ProtocolError("Response has less content than Content-Length")
+
+            self._server = SEND_COMPLETE
+            if self._client == SEND_COMPLETE and self.keep_alive():
+                self._reset()
+
         return body
 
-    def complete(self):
-        is_fully_complete = (
-            self.send_state == State.DONE and self.recv_state == State.DONE
-        )
-        is_keepalive = self.send_keep_alive and self.recv_keep_alive
+    def _recv_body_content_length(self) -> bytes | None:
+        remaining = self._recv_content_length - self._recv_count
+        if not remaining:
+            return b""
 
-        if not (is_fully_complete and is_keepalive):
-            self.close()
-            return
+        count = min(remaining, MAX_BODY_BUFFER)
+        if (body := self._parser.read_some(max_size=count)) is None:
+            return None
 
-        if self.mode == Mode.CLIENT:
-            self.send_state = State.SEND_METHOD_LINE
-            self.recv_state = State.WAIT
-        else:
-            self.recv_state = State.RECV_METHOD_LINE
-            self.send_state = State.WAIT
+        self._recv_count += len(body)
 
-        self.send_content_length = 0
-        self.recv_content_length = 0
-        self.send_seen_length = 0
-        self.recv_seen_length = 0
-        self.send_keep_alive = True
-        self.recv_keep_alive = True
-        self.processing_1xx = False
-        self.keepalive_until = time.monotonic() + self.keepalive_duration
+        return body
 
-    def close(self):
-        if self.send_state != State.CLOSED:
-            self.send_state = State.CLOSED
-            self.recv_state = State.CLOSED
-            self.stream.close()
+    def _recv_body_te_chunked(self) -> bytes | None:
+        if self._recv_te_state == TE_FRAME_NEXT:
+            # Read a closing '\r\n', not the final frame.
+            if self._parser.read_until(b"\r\n", max_size=0) is None:
+                return None
+            self._recv_te_state = TE_FRAME_START
+            self._recv_te_frame_size = 0
+            self._recv_te_frame_count = 0
+
+        if self._recv_te_state == TE_FRAME_START:
+            # Read a leading 'xxxx\r\n', opening the frame.
+            if (frame_st := self._parser.read_until(b"\r\n", max_size=10)) is None:
+                return None
+            self._recv_te_frame_size = int(frame_st, base=16)
+            if self._recv_te_frame_size > 0:
+                self._recv_te_state = TE_FRAME_DATA
+            else:
+                self._recv_te_state = TE_FRAME_END
+
+        if self._recv_te_state == TE_FRAME_END:
+            # Read the closing '\r\n' returning the closing b''.
+            if self._parser.read_until(b"\r\n", max_size=0) is None:
+                return None
+            return b""
+
+        # Read and return some '<data>' from the frame.
+        remaining = self._recv_te_frame_size - self._recv_te_frame_count
+        count = min(remaining, MAX_BODY_BUFFER)
+        if (chunk := self._parser.read_some(max_size=count)) is None:
+            return None
+
+        # Error case: we could have EOF here.
+        self._recv_te_frame_count += len(chunk)
+        if self._recv_te_frame_count == self._recv_te_frame_size:
+            self._recv_te_state = TE_FRAME_NEXT
+        return chunk
 
     def is_idle(self) -> bool:
-        return (
-            self.send_state == State.SEND_METHOD_LINE
-            or self.recv_state == State.RECV_METHOD_LINE
-        )
+        return self._client == SEND_START and self._server == WAIT
 
-    def is_closed(self) -> bool:
-        return self.send_state == State.CLOSED
+    def keep_alive(self) -> bool:
+        """
+        Call at the start or end of a request cycle.
 
-    def keepalive_expired(self) -> bool:
-        return (self.keepalive_until is not None) and (
-            time.monotonic() > self.keepalive_until
-        )
+        Returns `True` if the connection can be reused, `False` otherwise.
 
-    def description(self) -> str:
-        return {
-            State.SEND_METHOD_LINE: "idle",
-            State.CLOSED: "closed",
-        }.get(self.send_state, "active")
+        * Returns `False` if either side is using `Connection: close`.
+        * Returns `False` if either side has not sent a complete request/response.
+        * Returns `True` if called at the start of the cycle.
+        * Returns `True` and resets the cycle, if called at the end of a cycle.
+        """
+        if self._client == SEND_START and self._server == WAIT:
+            return True
 
-    def __repr__(self) -> str:
-        cl_state = self.send_state.name
-        sr_state = self.recv_state.name
-        detail = f"client {cl_state}, server {sr_state}"
-        return f"<HTTPParser [{detail}]>"
+        if not self._send_keep_alive or not self._recv_keep_alive:
+            return False
+
+        if self._client != SEND_COMPLETE or self._server != SEND_COMPLETE:
+            return False
+
+        self._client = SEND_START
+        self._server = WAIT
+
+        # Switch for Content-Length vs Transfer-Encoding: chunked.
+        self._send_mode = USE_CONTENT_LENGTH
+        self._recv_mode = USE_CONTENT_LENGTH
+
+        # Track byte sent/recv counts.
+        self._send_count = 0
+        self._recv_count = 0
+
+        # Track Connection state.
+        self._send_keep_alive = True
+        self._recv_keep_alive = True
+
+        # Track Content-Length state.
+        self._send_content_length = 0
+        self._recv_content_length = 0
+
+        # Track Transfer-Encoding state.
+        self._recv_te_state = TE_FRAME_START
+        self._recv_te_frame_size = 0
+        self._recv_te_frame_count = 0
+
+    def feed(self, data: bytes) -> None:
+        """
+        Feed `data` bytes to the parser.
+        Feeding b'' indicates EOF.
+        """
+        self._parser.feed(data)
 
 
-def bounded_int(intstr: bytes, max_digits: int, exc_text: str):
-    if len(intstr) > max_digits:
-        # Length of bytestring exceeds maximum.
-        raise ProtocolError(exc_text)
-    if len(intstr.strip(b"0123456789")) != 0:
-        # Contains invalid characters.
-        raise ProtocolError(exc_text)
+class HTTPServer:
+    def __init__(self):
+        self._parser = BaseParser()
 
-    return int(intstr)
+        self._client = SEND_START
+        self._server = WAIT
 
+        # Switch for Content-Length vs Transfer-Encoding: chunked.
+        self._send_mode = USE_CONTENT_LENGTH
+        self._recv_mode = USE_CONTENT_LENGTH
 
-def bounded_hex(hexstr: bytes, max_digits: int, exc_text: str):
-    if len(hexstr) > max_digits:
-        # Length of bytestring exceeds maximum.
-        raise ProtocolError(exc_text)
-    if len(hexstr.strip(b"0123456789abcdefABCDEF")) != 0:
-        # Contains invalid characters.
-        raise ProtocolError(exc_text)
+        # Track byte sent/recv counts.
+        self._send_count = 0
+        self._recv_count = 0
 
-    return int(hexstr, base=16)
+        # Track Connection state.
+        self._send_keep_alive = True
+        self._recv_keep_alive = True
+
+        # Track Content-Length state.
+        self._send_content_length = 0
+        self._recv_content_length = 0
+
+        # Track Transfer-Encoding state.
+        self._recv_te_state = TE_FRAME_START
+        self._recv_te_frame_size = 0
+        self._recv_te_frame_count = 0
+
+    def maybe_read_eof(self) -> bool | None:
+        return self._parser.maybe_read_eof()
+
+    def recv_request_line(self) -> tuple[bytes, bytes, bytes] | None:
+        if self._client != SEND_START:
+            raise RuntimeError("Called 'recv_request_line' out of sequence.")
+
+        if (data := self._parser.read_until(b"\r\n", MAX_REQUEST_LINE_SIZE)) is None:
+            return None
+
+        method, target, protocol = _validate_request_line(data)
+
+        self._client = SEND_HEADERS
+        self._server = SEND_START
+
+        return method, target, protocol
+
+    def recv_request_headers(self) -> list[tuple[bytes, bytes]] | None:
+        if self._client != SEND_HEADERS:
+            raise RuntimeError("Called 'recv_request_headers' out of sequence.")
+
+        if (data := self._parser.read_until(b"\r\n\r\n", MAX_HEADERS_SIZE)) is None:
+            return None
+
+        headers = _validate_headers(data)
+        self._recv_content_length = _validate_content_length(headers)
+        self._recv_keep_alive = _validate_keep_alive(headers)
+        self._recv_mode = _validate_data_transfer_mode(headers)
+
+        self._client = SEND_BODY
+
+        return headers
+
+    def recv_request_body(self) -> bytes | None:
+        if self._client != SEND_BODY:
+            raise RuntimeError("Called 'recv_request_body' out of sequence.")
+
+        if self._recv_mode == USE_CONTENT_LENGTH:
+            body = self._recv_body_content_length()
+        else:
+            body = self._recv_body_te_chunked()
+
+        if body == b"":
+            if (
+                self._recv_mode == USE_CONTENT_LENGTH
+                and self._recv_count < self._recv_content_length
+            ):
+                raise ProtocolError("Request has less content than Content-Length")
+
+            self._client = SEND_COMPLETE
+
+        return body
+
+    def _recv_body_content_length(self) -> bytes | None:
+        remaining = self._recv_content_length - self._recv_count
+        if not remaining:
+            return b""
+
+        count = min(remaining, MAX_BODY_BUFFER)
+        if (body := self._parser.read_some(max_size=count)) is None:
+            return None
+
+        self._recv_count += len(body)
+
+        return body
+
+    def _recv_body_te_chunked(self) -> bytes | None:
+        if self._recv_te_state == TE_FRAME_NEXT:
+            # Read a closing '\r\n', not the final frame.
+            if self._parser.read_until(b"\r\n", max_size=0) is None:
+                return None
+            self._recv_te_state = TE_FRAME_START
+            self._recv_te_frame_size = 0
+            self._recv_te_frame_count = 0
+
+        if self._recv_te_state == TE_FRAME_START:
+            # Read a leading 'xxxx\r\n', opening the frame.
+            if (frame_st := self._parser.read_until(b"\r\n", max_size=10)) is None:
+                return None
+            self._recv_te_frame_size = int(frame_st, base=16)
+            if self._recv_te_frame_size > 0:
+                self._recv_te_state = TE_FRAME_DATA
+            else:
+                self._recv_te_state = TE_FRAME_END
+
+        if self._recv_te_state == TE_FRAME_END:
+            # Read the closing '\r\n' returning the closing b''.
+            if self._parser.read_until(b"\r\n", max_size=0) is None:
+                return None
+            return b""
+
+        # Read and return some '<data>' from the frame.
+        remaining = self._recv_te_frame_size - self._recv_te_frame_count
+        count = min(remaining, MAX_BODY_BUFFER)
+        if (chunk := self._parser.read_some(max_size=count)) is None:
+            return None
+        self._recv_te_frame_count += len(chunk)
+        if self._recv_te_frame_count == self._recv_te_frame_size:
+            self._recv_te_state = TE_FRAME_NEXT
+        return chunk
+
+    def send_response_line(self, protocol: bytes, status: int, reason: bytes) -> bytes:
+        if self._server != SEND_START:
+            raise RuntimeError("Called 'send_response_line' out of sequence.")
+
+        data = b"%b %d %b\r\n" % (protocol, status, reason)
+
+        self._server = SEND_HEADERS
+
+        return data
+
+    def send_response_headers(self, headers: list[tuple[bytes, bytes]]) -> bytes:
+        if self._server != SEND_HEADERS:
+            raise RuntimeError("Called 'send_response_headers' out of sequence.")
+
+        self._send_content_length = _validate_content_length(headers)
+        self._send_keep_alive = _validate_keep_alive(headers)
+        self._send_mode = _validate_data_transfer_mode(headers)
+
+        lines = [b"%b: %b\r\n" % (name, value) for name, value in headers]
+        lines.append(b"\r\n")
+        data = b"".join(lines)
+
+        self._server = SEND_BODY
+
+        return data
+
+    def send_response_body(self, body: bytes) -> bytes:
+        if self._server != SEND_BODY:
+            raise RuntimeError("Called 'send_response_body' out of sequence.")
+
+        if self._send_mode == USE_CONTENT_LENGTH:
+            part = body
+        else:
+            part = b"%X\r\n%b\r\n" % (len(body), body)
+
+        self._send_count += len(part)
+
+        if body == b"":
+            self._server = SEND_COMPLETE
+
+        return part
+
+    def keep_alive(self) -> bool:
+        """
+        Call at the start or end of a request cycle.
+
+        Returns `True` if the connection can be reused, `False` otherwise.
+
+        * Returns `False` if either side is using `Connection: close`.
+        * Returns `False` if either side has not sent a complete request/response.
+        * Returns `True` if called at the start of the cycle.
+        * Returns `True` and resets the cycle, if called at the end of a cycle.
+        """
+        if self._client == SEND_START and self._server == WAIT:
+            return True
+
+        if not self._send_keep_alive or not self._recv_keep_alive:
+            return False
+
+        if self._client != SEND_COMPLETE or self._server != SEND_COMPLETE:
+            return False
+
+        self._client = SEND_START
+        self._server = WAIT
+
+        # Switch for Content-Length vs Transfer-Encoding: chunked.
+        self._send_mode = USE_CONTENT_LENGTH
+        self._recv_mode = USE_CONTENT_LENGTH
+
+        # Track byte sent/recv counts.
+        self._send_count = 0
+        self._recv_count = 0
+
+        # Track Connection state.
+        self._send_keep_alive = True
+        self._recv_keep_alive = True
+
+        # Track Content-Length state.
+        self._send_content_length = 0
+        self._recv_content_length = 0
+
+        # Track Transfer-Encoding state.
+        self._recv_te_state = TE_FRAME_START
+        self._recv_te_frame_size = 0
+        self._recv_te_frame_count = 0
+
+        return True
+
+    def feed(self, data: bytes) -> None:
+        """
+        Feed `data` bytes to the parser.
+        Feeding b'' indicates EOF.
+        """
+        self._parser.feed(data)
