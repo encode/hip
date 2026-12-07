@@ -84,7 +84,8 @@ class Connection(Transport):
             while body := stream.read(64 * 1024):
                 data = self._parser.send_request_body(body)
                 self._stream.write(data)
-        self._parser.send_request_body(b"")
+        data = self._parser.send_request_body(b"")
+        self._stream.write(data)
 
     # Receive the response...
     def _recv_head(self) -> tuple[StatusCode, Headers]:
