@@ -281,13 +281,29 @@ class HTTPClient:
             self._recv_te_state = TE_FRAME_NEXT
         return chunk
 
-    def keep_alive(self) -> bool:
-        return self._send_keep_alive and self._recv_keep_alive
-
     def is_idle(self) -> bool:
         return self._client == SEND_START and self._server == WAIT
 
-    def _reset(self) -> None:
+    def keep_alive(self) -> bool:
+        """
+        Call at the start or end of a request cycle.
+
+        Returns `True` if the connection can be reused, `False` otherwise.
+
+        * Returns `False` if either side is using `Connection: close`.
+        * Returns `False` if either side has not sent a complete request/response.
+        * Returns `True` if called at the start of the cycle.
+        * Returns `True` and resets the cycle, if called at the end of a cycle.
+        """
+        if self._client == SEND_START and self._server == WAIT:
+            return True
+
+        if not self._send_keep_alive or not self._recv_keep_alive:
+            return False
+
+        if self._client != SEND_COMPLETE or self._server != SEND_COMPLETE:
+            return False
+
         self._client = SEND_START
         self._server = WAIT
 
@@ -398,8 +414,6 @@ class HTTPServer:
                 raise ProtocolError("Request has less content than Content-Length")
 
             self._client = SEND_COMPLETE
-            if self._server == SEND_COMPLETE and self.keep_alive():
-                self._reset()
 
         return body
 
@@ -490,15 +504,29 @@ class HTTPServer:
 
         if body == b"":
             self._server = SEND_COMPLETE
-            if self._client == SEND_COMPLETE and self.keep_alive():
-                self._reset()
 
         return part
 
     def keep_alive(self) -> bool:
-        return self._send_keep_alive and self._recv_keep_alive
+        """
+        Call at the start or end of a request cycle.
 
-    def _reset(self) -> None:
+        Returns `True` if the connection can be reused, `False` otherwise.
+
+        * Returns `False` if either side is using `Connection: close`.
+        * Returns `False` if either side has not sent a complete request/response.
+        * Returns `True` if called at the start of the cycle.
+        * Returns `True` and resets the cycle, if called at the end of a cycle.
+        """
+        if self._client == SEND_START and self._server == WAIT:
+            return True
+
+        if not self._send_keep_alive or not self._recv_keep_alive:
+            return False
+
+        if self._client != SEND_COMPLETE or self._server != SEND_COMPLETE:
+            return False
+
         self._client = SEND_START
         self._server = WAIT
 
@@ -522,6 +550,8 @@ class HTTPServer:
         self._recv_te_state = TE_FRAME_START
         self._recv_te_frame_size = 0
         self._recv_te_frame_count = 0
+
+        return True
 
     def feed(self, data: bytes) -> None:
         """
