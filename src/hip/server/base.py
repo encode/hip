@@ -2,8 +2,8 @@ import datetime
 import logging
 import traceback
 
+from .. import Headers, Request, Response, Text, parsers
 from ..backends.sync import NetworkBackend, sleep
-from .. import parsers, Headers, Response, Request, Text
 
 __all__ = ["Server"]
 
@@ -58,7 +58,7 @@ class HTTPConnection:
             )
             try:
                 response = self._endpoint(request)
-            except Exception:
+            except Exception:  # noqa
                 traceback.print_exc()
                 content = Text("Internal Server Error")
                 response = Response(500, content=content)

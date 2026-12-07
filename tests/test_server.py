@@ -1,7 +1,6 @@
 import socket
 
 import hip
-# from hip.server.base import RequestStream
 
 
 def app(request):
@@ -62,20 +61,3 @@ def test_server_internal_server_error():
 
     assert response.status_code == 500
     assert response.body == b"Internal Server Error"
-
-
-# def test_request_stream_buffers_partial_reads():
-#     class ChunkParser:
-#         def __init__(self):
-#             self.chunks = iter((b"hello", b""))
-
-#         def recv_body(self):
-#             return next(self.chunks)
-
-#     stream = RequestStream(ChunkParser())
-
-#     assert stream.read(2) == b"he"
-#     assert stream.read(2) == b"ll"
-#     assert stream.read() == b"o"
-#     assert stream.read() == b""
-#     assert stream.read() == b""
