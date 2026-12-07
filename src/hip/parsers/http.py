@@ -1,6 +1,5 @@
 from .base import BaseParser, ProtocolError
 
-# Sending...
 # Validate body matches 'Content-Length'
 # Validate 'Host' header
 
@@ -10,6 +9,7 @@ from .base import BaseParser, ProtocolError
 # 'CONNECT' support / 2xx
 # 'Transfer-Encoding: chunked' - chunk extensions
 # 'Transfer-Encoding: chunked' - trailing headers
+# 1xx responses
 #
 # 'HTTP/1.0' support (keep alive off, different body framing)
 
