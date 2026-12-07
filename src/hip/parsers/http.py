@@ -1,4 +1,4 @@
-from .base import BytesParser, ParseError
+from .base import BaseParser, ProtocolError
 
 # Sending...
 # Validate body matches 'Content-Length'
@@ -42,14 +42,14 @@ def _validate_request_line(data: bytes) -> tuple[bytes, bytes, bytes]:
     try:
         method, url, protocol = data.split(b" ", 2)
     except ValueError:
-        raise ParseError("Invalid request line")
+        raise ProtocolError("Invalid request line")
 
     if method.strip() == b"" or len(method) > 20:
-        raise ParseError("Invalid method")
+        raise ProtocolError("Invalid method")
     if url.strip() == b"" or len(url) > 16384:
-        raise ParseError("Invalid url")
+        raise ProtocolError("Invalid url")
     if protocol != b"HTTP/1.1" and protocol != b"HTTP/1.0":
-        raise ParseError("Invalid protocol")
+        raise ProtocolError("Invalid protocol")
 
     return method, url, protocol
 
@@ -58,19 +58,19 @@ def _validate_status_line(data: bytes) -> tuple[bytes, int, bytes]:
     try:
         protocol, status_code, reason = data.split(b" ", 2)
     except ValueError:
-        raise ParseError("Invalid status line")
+        raise ProtocolError("Invalid status line")
 
     if protocol != b"HTTP/1.1" and protocol != b"HTTP/1.0":
-        raise ParseError("Invalid protocol")
+        raise ProtocolError("Invalid protocol")
 
     if len(status_code) != 3:
-        raise ParseError("Invalid status code")
+        raise ProtocolError("Invalid status code")
     try:
         status = int(status_code)
     except ValueError:
-        raise ParseError("Invalid status code")
+        raise ProtocolError("Invalid status code")
     if not 100 <= status <= 999:
-        raise ParseError("Invalid status code")
+        raise ProtocolError("Invalid status code")
 
     return protocol, status, reason
 
@@ -81,7 +81,7 @@ def _validate_headers(data: bytes) -> list[tuple[bytes, bytes]]:
         try:
             name, value = line.split(b":", 1)
         except ValueError:
-            raise ParseError("Invalid header")
+            raise ProtocolError("Invalid header")
         headers.append((name, value.strip()))
     return headers
 
@@ -109,7 +109,7 @@ def _validate_data_transfer_mode(headers: list[tuple[bytes, bytes]]) -> int:
 
 class HTTPClient:
     def __init__(self):
-        self._parser = BytesParser()
+        self._parser = BaseParser()
 
         self._client = SEND_START
         self._server = WAIT
@@ -223,7 +223,7 @@ class HTTPClient:
                 self._recv_mode == USE_CONTENT_LENGTH
                 and self._recv_count < self._recv_content_length
             ):
-                raise ParseError("Response has less content than Content-Length")
+                raise ProtocolError("Response has less content than Content-Length")
 
             self._server = SEND_COMPLETE
             if self._client == SEND_COMPLETE and self.keep_alive():
@@ -322,7 +322,7 @@ class HTTPClient:
 
 class HTTPServer:
     def __init__(self):
-        self._parser = BytesParser()
+        self._parser = BaseParser()
 
         self._client = SEND_START
         self._server = WAIT
@@ -395,7 +395,7 @@ class HTTPServer:
                 self._recv_mode == USE_CONTENT_LENGTH
                 and self._recv_count < self._recv_content_length
             ):
-                raise ParseError("Request has less content than Content-Length")
+                raise ProtocolError("Request has less content than Content-Length")
 
             self._client = SEND_COMPLETE
             if self._server == SEND_COMPLETE and self.keep_alive():

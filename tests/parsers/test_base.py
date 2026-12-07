@@ -4,7 +4,7 @@ import hip
 
 
 def test_bytes_parser():
-    p = hip.parsers.BytesParser()
+    p = hip.parsers.BaseParser()
 
     # Feed some data, then half-close the buffer.
     p.feed(b"abc")
@@ -18,7 +18,7 @@ def test_bytes_parser():
 
 
 def test_bytes_parser_partial_reads():
-    p = hip.parsers.BytesParser()
+    p = hip.parsers.BaseParser()
 
     # Feed some data, then half-close the buffer.
     p.feed(b"abc")
@@ -38,7 +38,7 @@ def test_bytes_parser_partial_reads():
 
 
 def test_bytes_parser_feed_after_close():
-    p = hip.parsers.BytesParser()
+    p = hip.parsers.BaseParser()
 
     # Feed some data, then half-close the buffer.
     p.feed(b"abc")
@@ -51,7 +51,7 @@ def test_bytes_parser_feed_after_close():
 
 
 def test_bytes_parser_need_feeds():
-    p = hip.parsers.BytesParser()
+    p = hip.parsers.BaseParser()
 
     # Parser needs some I/O feeding to the buffer
     assert p.read_some(1) is None
@@ -74,7 +74,7 @@ def test_bytes_parser_need_feeds():
 
 
 def test_bytes_parser_read_until():
-    p = hip.parsers.BytesParser()
+    p = hip.parsers.BaseParser()
 
     # Feed some data, then half-close the buffer.
     p.feed(b"GET / HTTP/1.0\r\n")
@@ -94,7 +94,7 @@ def test_bytes_parser_read_until():
 
 
 def test_bytes_parser_read_until_needs_feeds():
-    p = hip.parsers.BytesParser()
+    p = hip.parsers.BaseParser()
 
     # Parser needs some I/O feeding to the buffer
     assert p.read_until(b"\r\n", max_size=5_000) is None
@@ -125,8 +125,8 @@ def test_bytes_parser_read_until_needs_feeds():
 
 
 def test_bytes_parser_read_until_exception():
-    p = hip.parsers.BytesParser()
+    p = hip.parsers.BaseParser()
     p.feed(b"")
 
-    with pytest.raises(hip.parsers.ParseError):
+    with pytest.raises(hip.parsers.ProtocolError):
         assert p.read_until(b"\r\n", max_size=5_000)

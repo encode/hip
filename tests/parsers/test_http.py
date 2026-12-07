@@ -194,7 +194,7 @@ def test_request_response_te_chunked():
 
 def test_invalid_request_line():
     msg = "Invalid request line"
-    with pytest.raises(hip.parsers.ParseError, match=msg):
+    with pytest.raises(hip.parsers.ProtocolError, match=msg):
         send(
             # Request...
             b"...\r\nHost: www.example.com\r\nUser-Agent: hip/dev\r\n\r\n",
@@ -209,7 +209,7 @@ def test_invalid_request_line():
 
 def test_invalid_method():
     msg = "Invalid method"
-    with pytest.raises(hip.parsers.ParseError, match=msg):
+    with pytest.raises(hip.parsers.ProtocolError, match=msg):
         send(
             # Request...
             b" / HTTP/1.1\r\nHost: www.example.com\r\nUser-Agent: hip/dev\r\n\r\n",
@@ -224,7 +224,7 @@ def test_invalid_method():
 
 def test_invalid_url():
     msg = "Invalid url"
-    with pytest.raises(hip.parsers.ParseError, match=msg):
+    with pytest.raises(hip.parsers.ProtocolError, match=msg):
         send(
             # Request...
             b"GET  HTTP/1.1\r\nHost: www.example.com\r\nUser-Agent: hip/dev\r\n\r\n",
@@ -239,7 +239,7 @@ def test_invalid_url():
 
 def test_invalid_request_protocol():
     msg = "Invalid protocol"
-    with pytest.raises(hip.parsers.ParseError, match=msg):
+    with pytest.raises(hip.parsers.ProtocolError, match=msg):
         send(
             # Request...
             b"GET / ...\r\nHost: www.example.com\r\nUser-Agent: hip/dev\r\n\r\n",
@@ -254,7 +254,7 @@ def test_invalid_request_protocol():
 
 def test_invalid_status_line():
     msg = "Invalid status line"
-    with pytest.raises(hip.parsers.ParseError, match=msg):
+    with pytest.raises(hip.parsers.ProtocolError, match=msg):
         send(
             # Request...
             b"GET / HTTP/1.1\r\nHost: www.example.com\r\nUser-Agent: hip/dev\r\n\r\n",
@@ -269,7 +269,7 @@ def test_invalid_status_line():
 
 def test_invalid_response_protocol():
     msg = "Invalid protocol"
-    with pytest.raises(hip.parsers.ParseError, match=msg):
+    with pytest.raises(hip.parsers.ProtocolError, match=msg):
         send(
             # Request...
             b"GET / HTTP/1.1\r\nHost: www.example.com\r\nUser-Agent: hip/dev\r\n\r\n",
@@ -284,7 +284,7 @@ def test_invalid_response_protocol():
 
 def test_invalid_status_code():
     msg = "Invalid status code"
-    with pytest.raises(hip.parsers.ParseError, match=msg):
+    with pytest.raises(hip.parsers.ProtocolError, match=msg):
         send(
             # Request...
             b"GET / HTTP/1.1\r\nHost: www.example.com\r\nUser-Agent: hip/dev\r\n\r\n",
@@ -297,7 +297,7 @@ def test_invalid_status_code():
         )
 
     msg = "Invalid status code"
-    with pytest.raises(hip.parsers.ParseError, match=msg):
+    with pytest.raises(hip.parsers.ProtocolError, match=msg):
         send(
             # Request...
             b"GET / HTTP/1.1\r\nHost: www.example.com\r\nUser-Agent: hip/dev\r\n\r\n",
@@ -310,7 +310,7 @@ def test_invalid_status_code():
         )
 
     msg = "Invalid status code"
-    with pytest.raises(hip.parsers.ParseError, match=msg):
+    with pytest.raises(hip.parsers.ProtocolError, match=msg):
         send(
             # Request...
             b"GET / HTTP/1.1\r\nHost: www.example.com\r\nUser-Agent: hip/dev\r\n\r\n",
@@ -325,7 +325,7 @@ def test_invalid_status_code():
 
 def test_invalid_header():
     msg = "Invalid header"
-    with pytest.raises(hip.parsers.ParseError, match=msg):
+    with pytest.raises(hip.parsers.ProtocolError, match=msg):
         send(
             # Request...
             b"GET / HTTP/1.1\r\nHost www.example.com\r\nUser-Agent hip/dev\r\n\r\n",
@@ -340,7 +340,7 @@ def test_invalid_header():
 
 def test_request_invalid_content_length():
     msg = "Request has less content than Content-Length"
-    with pytest.raises(hip.parsers.ParseError, match=msg):
+    with pytest.raises(hip.parsers.ProtocolError, match=msg):
         send(
             # Request...
             b"POST / HTTP/1.1\r\n"
@@ -361,7 +361,7 @@ def test_request_invalid_content_length():
 
 def test_response_invalid_content_length():
     msg = "Response has less content than Content-Length"
-    with pytest.raises(hip.parsers.ParseError, match=msg):
+    with pytest.raises(hip.parsers.ProtocolError, match=msg):
         send(
             # Request...
             b"GET / HTTP/1.1\r\nHost: www.example.com\r\nUser-Agent: hip/dev\r\n\r\n",
