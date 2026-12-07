@@ -32,10 +32,12 @@ class Connection(Transport):
         return self._parser.is_idle()
 
     def is_expired(self) -> bool:
+        # TODO: RequestStream needs to set expiry on the connection.
         return False
-        # return self._parser.is_idle() and self._parser.keepalive_expired()
 
     def is_closed(self) -> bool:
+        # TODO: We probably want this on the parser.
+        # There are essentioally three pool states... idle, active, closed.
         return self._stream.is_closed()
 
     def description(self) -> str:
