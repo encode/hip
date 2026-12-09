@@ -1,6 +1,11 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event, current_thread
+from unittest.mock import Mock
+
 import pytest
 
 import hip
+from hip.backends.sync import NetworkServer
 
 
 def echo(stream):
@@ -132,3 +137,35 @@ def test_network_backend_timeout(server):
 
     with hip.backends.timeout(10.0), net.connect(server.host, server.port):
         pass
+
+
+def test_shutdown_closes_each_stream_when_worker_removes_first():
+    entered = Event()
+    release_first = Event()
+    main_thread = current_thread()
+    first, second = Mock(), Mock()
+
+    def handle_first(stream):
+        assert stream is first
+        entered.set()
+        assert release_first.wait(timeout=5)
+
+    server = NetworkServer(Mock(), handle_first)
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        server._executor = executor
+        worker = executor.submit(server._handler, first)
+
+        def close_first():
+            if current_thread() is main_thread:
+                release_first.set()
+                worker.result(timeout=5)
+
+        try:
+            assert entered.wait(timeout=5)
+            server._streams.append(second)
+            first.close.side_effect = close_first
+            server.__exit__(None, None, None)
+        finally:
+            release_first.set()
+
+    second.close.assert_called_once_with()

@@ -152,7 +152,7 @@ class NetworkServer(BaseNetworkServer):
     ) -> None:
         executor = self._executor
         assert executor is not None
-        for stream in self._streams:
+        for stream in tuple(self._streams):
             stream.close()
         self.listener.close()
         executor.shutdown(wait=True)
