@@ -110,6 +110,26 @@ def test_request_response():
     assert res.body == b"<html>hola, mundo</html>"
 
 
+def test_server_head_bodyless():
+    parser = hip.parsers.HTTPServer()
+    parser.feed(b"HEAD / HTTP/1.1\r\nHost: example.com\r\n\r\n")
+
+    assert parser.recv_request_line() == (b"HEAD", b"/", b"HTTP/1.1")
+    assert parser.recv_request_headers() == [(b"Host", b"example.com")]
+    assert parser.recv_request_body() == b""
+
+    response = parser.send_response_line(b"HTTP/1.1", 200, b"OK")
+    response += parser.send_response_headers([(b"Content-Length", b"23")])
+
+    with pytest.raises(
+        hip.parsers.ProtocolError, match=r"Cannot send body for a bodyless response\."
+    ):
+        parser.send_response_body(b'{"msg": "hello, world"}')
+
+    assert parser.send_response_body(b"") == b""
+    assert response == (b"HTTP/1.1 200 OK\r\nContent-Length: 23\r\n\r\n")
+
+
 def test_request_response_content_length():
     req, res = send(
         # Request...

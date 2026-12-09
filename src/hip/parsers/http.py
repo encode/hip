@@ -24,6 +24,7 @@ SEND_COMPLETE = 4
 # Internal state to track how the HTTP request/response body is sent.
 USE_CONTENT_LENGTH = 0
 USE_TE_CHUNKED = 1
+USE_EMPTY = 2
 
 # Internal states for `Transfer-Encoding: chunked`
 TE_FRAME_START = 0
@@ -376,6 +377,8 @@ class HTTPServer:
 
         method, target, protocol = _validate_request_line(data)
 
+        if method == b"HEAD":
+            self._send_mode = USE_EMPTY
         self._client = SEND_HEADERS
         self._server = SEND_START
 
@@ -481,7 +484,8 @@ class HTTPServer:
 
         self._send_content_length = _validate_content_length(headers)
         self._send_keep_alive = _validate_keep_alive(headers)
-        self._send_mode = _validate_data_transfer_mode(headers)
+        if self._send_mode != USE_EMPTY:
+            self._send_mode = _validate_data_transfer_mode(headers)
 
         lines = [b"%b: %b\r\n" % (name, value) for name, value in headers]
         lines.append(b"\r\n")
@@ -494,6 +498,13 @@ class HTTPServer:
     def send_response_body(self, body: bytes) -> bytes:
         if self._server != SEND_BODY:
             raise RuntimeError("Called 'send_response_body' out of sequence.")
+
+        if self._send_mode == USE_EMPTY:
+            if body:
+                raise ProtocolError("Cannot send body for a bodyless response.")
+
+            self._server = SEND_COMPLETE
+            return b""
 
         if self._send_mode == USE_CONTENT_LENGTH:
             part = body
