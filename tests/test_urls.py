@@ -148,6 +148,29 @@ def test_url_constructor_accepts_netloc():
     assert str(url) == "//example.com:8080"
 
 
+def test_url_accepts_port_zero():
+    url = hip.URL("https://example.com:0")
+    assert url.port == 0
+
+
+def test_url_rejects_port_above_range():
+    msg = "Invalid port: 65536"
+    with pytest.raises(ValueError, match=msg):
+        hip.URL("https://example.com:65536")
+
+
+def test_url_rejects_port_below_range():
+    msg = "Invalid port: -1"
+    with pytest.raises(ValueError, match=msg):
+        hip.URL("https://example.com:-1")
+
+
+def test_url_rejects_port_constructor_above_range():
+    msg = "Invalid port: 70000"
+    with pytest.raises(ValueError, match=msg):
+        hip.URL(host="example.com", port=70000)
+
+
 def test_url_constructor_builds_userinfo_from_username_and_password():
     url = hip.URL(
         host="example.com", port=8080, username="user@example.com", password="a secret"
