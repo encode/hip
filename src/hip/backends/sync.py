@@ -152,14 +152,16 @@ class NetworkServer(BaseNetworkServer):
     ) -> None:
         executor = self._executor
         assert executor is not None
-        for stream in self._streams:
-            stream.close()
+
         self.listener.close()
+        for stream in list(self._streams):
+            stream.close()
         executor.shutdown(wait=True)
 
     def _serve(self) -> None:
         executor = self._executor
         assert executor is not None
+
         while stream := self.listener.accept():
             executor.submit(self._handler, stream)
 
