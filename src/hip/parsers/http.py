@@ -343,6 +343,7 @@ class HTTPServer:
 
         self._client = SEND_START
         self._server = WAIT
+        self._send_status = None
 
         # Switch for Content-Length vs Transfer-Encoding: chunked.
         self._send_mode = USE_CONTENT_LENGTH
@@ -473,6 +474,10 @@ class HTTPServer:
             raise RuntimeError("Called 'send_response_line' out of sequence.")
 
         data = b"%b %d %b\r\n" % (protocol, status, reason)
+        self._send_status = status
+
+        if status == 204:
+            self._send_mode = USE_EMPTY
 
         self._server = SEND_HEADERS
 
@@ -481,6 +486,13 @@ class HTTPServer:
     def send_response_headers(self, headers: list[tuple[bytes, bytes]]) -> bytes:
         if self._server != SEND_HEADERS:
             raise RuntimeError("Called 'send_response_headers' out of sequence.")
+
+        if self._send_status == 204:
+            headers = [
+                (name, value)
+                for name, value in headers
+                if name.lower() not in (b"content-length", b"transfer-encoding")
+            ]
 
         self._send_content_length = _validate_content_length(headers)
         self._send_keep_alive = _validate_keep_alive(headers)

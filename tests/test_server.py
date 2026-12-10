@@ -50,6 +50,31 @@ def test_server_head():
     assert body == b""
 
 
+def test_server_204_has_no_content_length_or_body():
+    def app(request):
+        return hip.Response(
+            204,
+            headers={"Transfer-Encoding": "chunked"},
+            content=hip.Text("this body must not be sent"),
+        )
+
+    with (
+        hip.Server(app) as server,
+        socket.create_connection((server.host, server.port)) as client,
+    ):
+        client.sendall(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        client.shutdown(socket.SHUT_WR)
+        response = bytearray()
+        while chunk := client.recv(4096):
+            response.extend(chunk)
+
+    head, _, body = response.partition(b"\r\n\r\n")
+    assert head.startswith(b"HTTP/1.1 204 No Content\r\n")
+    assert b"Content-Length:" not in head
+    assert b"Transfer-Encoding:" not in head
+    assert body == b""
+
+
 def test_server_ignores_clean_client_disconnect(caplog):
     with (
         hip.Server(app) as server,

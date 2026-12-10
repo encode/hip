@@ -130,6 +130,22 @@ def test_server_head_bodyless():
     assert response == (b"HTTP/1.1 200 OK\r\nContent-Length: 23\r\n\r\n")
 
 
+def test_server_204_removes_content_framing_headers():
+    parser = hip.parsers.HTTPServer()
+    parser.feed(b"GET / HTTP/1.1\r\nHost: example.com\r\n\r\n")
+    parser.recv_request_line()
+    parser.recv_request_headers()
+    parser.recv_request_body()
+
+    response = parser.send_response_line(b"HTTP/1.1", 204, b"No Content")
+    response += parser.send_response_headers(
+        [(b"Content-Length", b"23"), (b"Transfer-Encoding", b"chunked")]
+    )
+
+    assert response == b"HTTP/1.1 204 No Content\r\n\r\n"
+    assert parser.send_response_body(b"") == b""
+
+
 def test_request_response_content_length():
     req, res = send(
         # Request...
