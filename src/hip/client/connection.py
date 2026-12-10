@@ -108,7 +108,10 @@ class Connection(Transport):
     def _recv_body(self, headers) -> Stream:
         stream: Stream = ResponseStream(self._stream, self._parser)
         content_encoding = headers.get("Content-Encoding", "")
-        if content_encoding.lower() == "gzip":
+        if (
+            content_encoding.lower() == "gzip"
+            and not self._parser.is_response_bodyless()
+        ):
             stream = GZipStream(stream)
         return stream
 

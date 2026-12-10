@@ -290,6 +290,9 @@ class HTTPClient:
     def is_idle(self) -> bool:
         return self._client == SEND_START and self._server == WAIT
 
+    def is_response_bodyless(self) -> bool:
+        return self._recv_mode == USE_EMPTY
+
     def keep_alive(self) -> bool:
         """
         Call at the start or end of a request cycle.
