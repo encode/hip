@@ -192,6 +192,9 @@ class HTTPClient:
 
         protocol, status, reason = _validate_status_line(data)
 
+        if status in (204, 304):
+            self._recv_mode = USE_EMPTY
+
         self._server = SEND_HEADERS
 
         return protocol, status, reason
