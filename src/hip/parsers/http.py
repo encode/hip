@@ -142,6 +142,8 @@ class HTTPClient:
 
         data = b"%b %b %b\r\n" % (method, target, protocol)
 
+        if method == b"HEAD":
+            self._recv_mode = USE_EMPTY
         self._client = SEND_HEADERS
         self._server = SEND_START
 
@@ -190,6 +192,9 @@ class HTTPClient:
 
         protocol, status, reason = _validate_status_line(data)
 
+        if status in (204, 304):
+            self._recv_mode = USE_EMPTY
+
         self._server = SEND_HEADERS
 
         return protocol, status, reason
@@ -204,7 +209,8 @@ class HTTPClient:
         headers = _validate_headers(data)
         self._recv_content_length = _validate_content_length(headers)
         self._recv_keep_alive = _validate_keep_alive(headers)
-        self._recv_mode = _validate_data_transfer_mode(headers)
+        if self._recv_mode != USE_EMPTY:
+            self._recv_mode = _validate_data_transfer_mode(headers)
 
         self._server = SEND_BODY
 
@@ -214,7 +220,9 @@ class HTTPClient:
         if self._server != SEND_BODY:
             raise RuntimeError("Called 'recv_response_body' out of sequence.")
 
-        if self._recv_mode == USE_CONTENT_LENGTH:
+        if self._recv_mode == USE_EMPTY:
+            body = b""
+        elif self._recv_mode == USE_CONTENT_LENGTH:
             body = self._recv_body_content_length()
         else:
             body = self._recv_body_te_chunked()
@@ -284,6 +292,9 @@ class HTTPClient:
 
     def is_idle(self) -> bool:
         return self._client == SEND_START and self._server == WAIT
+
+    def is_response_bodyless(self) -> bool:
+        return self._recv_mode == USE_EMPTY
 
     def keep_alive(self) -> bool:
         """

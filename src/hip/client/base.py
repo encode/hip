@@ -1,7 +1,7 @@
 import types
 import typing
 
-from ..core.content import HTML, JSON, Binary, Content, Text, select_media
+from ..core.content import HTML, JSON, Binary, Content, Empty, Text, select_media
 from ..core.headers import Headers
 from ..core.request import Method, Request
 from ..core.response import Response
@@ -59,9 +59,13 @@ class Client:
     ) -> Response:
         request = self.build_request(method, url, headers=headers, content=content)
         with self.via.send(request) as (status_code, resp_headers, stream):
-            ct = resp_headers.get("Content-Type", "application/octet-stream")
-            cls = select_media(self.media, ct)
-            content = cls.parse(stream)
+            if request.method == "HEAD":
+                stream.read()
+                content = Empty()
+            else:
+                ct = resp_headers.get("Content-Type", "application/octet-stream")
+                cls = select_media(self.media, ct)
+                content = cls.parse(stream)
         return Response(
             status_code=status_code,
             headers=resp_headers,
@@ -74,6 +78,13 @@ class Client:
         headers: Headers | dict[str, str] | None = None,
     ):
         return self.request("GET", url, headers=headers)
+
+    def head(
+        self,
+        url: URL | str,
+        headers: Headers | dict[str, str] | None = None,
+    ):
+        return self.request("HEAD", url, headers=headers)
 
     def post(
         self,
