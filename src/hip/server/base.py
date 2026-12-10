@@ -82,12 +82,16 @@ class HTTPConnection:
             )
             data += self._parser.send_response_headers(headers.as_byte_pairs())
             self._stream.write(data)
-            with response.content.open() as stream:
-                while body := stream.read(BUFFER_SIZE):
-                    data = self._parser.send_response_body(body)
-                    self._stream.write(data)
+            if method == b"HEAD" or response.status_code.value in (204, 304):
                 data = self._parser.send_response_body(b"")
                 self._stream.write(data)
+            else:
+                with response.content.open() as stream:
+                    while body := stream.read(BUFFER_SIZE):
+                        data = self._parser.send_response_body(body)
+                        self._stream.write(data)
+                    data = self._parser.send_response_body(b"")
+                    self._stream.write(data)
 
 
 class Server:

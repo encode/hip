@@ -24,6 +24,7 @@ SEND_COMPLETE = 4
 # Internal state to track how the HTTP request/response body is sent.
 USE_CONTENT_LENGTH = 0
 USE_TE_CHUNKED = 1
+USE_EMPTY = 2
 
 # Internal states for `Transfer-Encoding: chunked`
 TE_FRAME_START = 0
@@ -342,6 +343,7 @@ class HTTPServer:
 
         self._client = SEND_START
         self._server = WAIT
+        self._send_status = None
 
         # Switch for Content-Length vs Transfer-Encoding: chunked.
         self._send_mode = USE_CONTENT_LENGTH
@@ -376,6 +378,8 @@ class HTTPServer:
 
         method, target, protocol = _validate_request_line(data)
 
+        if method == b"HEAD":
+            self._send_mode = USE_EMPTY
         self._client = SEND_HEADERS
         self._server = SEND_START
 
@@ -470,6 +474,10 @@ class HTTPServer:
             raise RuntimeError("Called 'send_response_line' out of sequence.")
 
         data = b"%b %d %b\r\n" % (protocol, status, reason)
+        self._send_status = status
+
+        if status in (204, 304):
+            self._send_mode = USE_EMPTY
 
         self._server = SEND_HEADERS
 
@@ -479,9 +487,17 @@ class HTTPServer:
         if self._server != SEND_HEADERS:
             raise RuntimeError("Called 'send_response_headers' out of sequence.")
 
+        if self._send_status == 204:
+            headers = [
+                (name, value)
+                for name, value in headers
+                if name.lower() not in (b"content-length", b"transfer-encoding")
+            ]
+
         self._send_content_length = _validate_content_length(headers)
         self._send_keep_alive = _validate_keep_alive(headers)
-        self._send_mode = _validate_data_transfer_mode(headers)
+        if self._send_mode != USE_EMPTY:
+            self._send_mode = _validate_data_transfer_mode(headers)
 
         lines = [b"%b: %b\r\n" % (name, value) for name, value in headers]
         lines.append(b"\r\n")
@@ -494,6 +510,13 @@ class HTTPServer:
     def send_response_body(self, body: bytes) -> bytes:
         if self._server != SEND_BODY:
             raise RuntimeError("Called 'send_response_body' out of sequence.")
+
+        if self._send_mode == USE_EMPTY:
+            if body:
+                raise ProtocolError("Cannot send body for a bodyless response.")
+
+            self._server = SEND_COMPLETE
+            return b""
 
         if self._send_mode == USE_CONTENT_LENGTH:
             part = body
