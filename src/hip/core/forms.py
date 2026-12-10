@@ -1,4 +1,5 @@
 import os
+import pathlib
 import typing
 
 from .content import Content
@@ -161,8 +162,12 @@ class File(Content):
     Wrapper class used for files in uploads and multipart requests.
     """
 
-    def __init__(self, path: str):
-        self._path = path
+    def __init__(self, path: str | pathlib.Path):
+        self._path = pathlib.Path(path)
+
+    @property
+    def path(self) -> pathlib.Path:
+        return self._path
 
     @property
     def name(self) -> str:
@@ -323,7 +328,7 @@ class MultiPart(Content):
 
     def open(self) -> Stream:
         form = [(key, value) for key, value in self._form.items()]
-        files = [(key, file._path) for key, file in self._files.items()]
+        files = [(key, str(file._path)) for key, file in self._files.items()]
         return MultiPartStream(form, files, boundary=self._boundary)
 
     def headers(self) -> Headers:

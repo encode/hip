@@ -1,4 +1,5 @@
 import os
+import pathlib
 import tempfile
 
 import pytest
@@ -182,6 +183,18 @@ def test_file():
             assert b == b"Hello, world"
 
 
+def test_file_accepts_pathlib_path():
+    with tempfile.NamedTemporaryFile(suffix=".txt") as temp:
+        temp.write(b"Hello, world")
+        temp.seek(0)
+        file = hip.File(pathlib.Path(temp.name))
+        assert file.path == pathlib.Path(temp.name)
+        assert file.name == os.path.basename(temp.name)
+        with file.open() as stream:
+            assert stream.read() == b"Hello, world"
+        assert file == hip.File(pathlib.Path(temp.name))
+
+
 # Files
 
 
@@ -217,7 +230,7 @@ def test_files_from_dict():
         ],
     }
     assert repr(f) == (
-        "<Files [('a', <File '123.json'>), ('a', <File '456.json'>), ('b', <File '789.json'>)]>"
+        "<Files [('a', <File PosixPath('123.json')>), ('a', <File PosixPath('456.json')>), ('b', <File PosixPath('789.json')>)]>"
     )
 
 
@@ -239,7 +252,7 @@ def test_files_from_list():
         ],
     }
     assert repr(f) == (
-        "<Files [('a', <File '123.json'>), ('a', <File '456.json'>), ('b', <File '789.json'>)]>"
+        "<Files [('a', <File PosixPath('123.json')>), ('a', <File PosixPath('456.json')>), ('b', <File PosixPath('789.json')>)]>"
     )
 
 
