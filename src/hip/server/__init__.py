@@ -1,3 +1,3 @@
-from .base import Server
+from .base import Application, Server
 
-__all__ = ["Server"]
+__all__ = ["Application", "Server"]

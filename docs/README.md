@@ -35,7 +35,15 @@ Sending HTTP requests&hellip;
 
 ## Server
 
-Creating web apps&hellip;
+Start the example server from the repository root to see the default welcome page&hellip;
+
+```shell
+$ uv run python run_server.py
+```
+
+Open the URL printed in the terminal. The welcome page is served at `/`.
+
+Creating a web app&hellip;
 
 ```python
 >>> import hip
