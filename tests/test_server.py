@@ -16,6 +16,22 @@ def test_server_defaults():
     assert server.url == "http://127.0.0.1:8080/"
 
 
+def test_server_default_welcome_page():
+    with hip.Server(port=0) as server, hip.Client() as client:
+        response = client.get(f"http://{server.host}:{server._tcp_server.port}/")
+
+    assert response.status_code == 200
+    assert b"The internet is yours." in response.body
+    assert b"<svg" in response.body
+
+
+def test_server_default_welcome_page_not_found():
+    with hip.Server(port=0) as server, hip.Client() as client:
+        response = client.get(f"http://{server.host}:{server._tcp_server.port}/missing")
+
+    assert response.status_code == 404
+
+
 def test_server_custom_host_and_port():
     server = hip.Server(app, host="0.0.0.0", port=8000)
 

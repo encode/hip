@@ -1,15 +1,18 @@
 import datetime
 import logging
 import traceback
+import typing
 
 from .. import Headers, Request, Response, Text, parsers
 from ..backends.sync import NetworkBackend, sleep
+from .welcome import welcome_app
 
-__all__ = ["Server"]
+__all__ = ["Application", "Server"]
 
 logger = logging.getLogger("hip.server")
 
 BUFFER_SIZE = 64 * 1024
+Application = typing.Callable[[Request], Response]
 
 
 class HTTPConnection:
@@ -91,8 +94,13 @@ class HTTPConnection:
 
 
 class Server:
-    def __init__(self, app, host="127.0.0.1", port=8080):
-        self.app = app
+    def __init__(
+        self,
+        app: Application | None = None,
+        host: str = "127.0.0.1",
+        port: int = 8080,
+    ) -> None:
+        self.app = welcome_app if app is None else app
         self.host = host
         self.port = port
         self.backend = NetworkBackend()

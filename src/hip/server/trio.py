@@ -4,6 +4,8 @@ import traceback
 
 from .. import Headers, Request, Response, Text, parsers
 from ..backends.trio import TrioBackend
+from .base import Application
+from .welcome import welcome_app
 
 __all__ = ["Server"]
 
@@ -89,12 +91,17 @@ class HTTPConnection:
                 data = self._parser.send_response_body(b"")
                 await self._stream.write(data)
 
-        await self._stream.close()
+        await self._stream.aclose()
 
 
 class Server:
-    def __init__(self, app, host="127.0.0.1", port=8080):
-        self.app = app
+    def __init__(
+        self,
+        app: Application | None = None,
+        host: str = "127.0.0.1",
+        port: int = 8080,
+    ) -> None:
+        self.app = welcome_app if app is None else app
         self.host = host
         self.port = port
         self.backend = TrioBackend()
@@ -120,6 +127,7 @@ class Server:
     async def until_interrupt(self):  # pragma: no cover
         """Keep a context-managed server alive until Ctrl+C is pressed."""
         import trio
+
         try:
             while True:
                 await trio.sleep(1)
