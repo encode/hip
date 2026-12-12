@@ -89,7 +89,7 @@ class HTTPConnection:
                 data = self._parser.send_response_body(b"")
                 await self._stream.write(data)
 
-        await self._stream.close()
+        await self._stream.aclose()
 
 
 class Server:
@@ -97,7 +97,6 @@ class Server:
         self.app = app
         self.host = host
         self.port = port
-        self.backend = TrioBackend()
         self.url = f"http://{host}:{port}/"
 
         logging.basicConfig(
@@ -107,7 +106,8 @@ class Server:
         )
 
     async def __aenter__(self):
-        self._tcp_server = self.backend.serve(
+        backend = TrioBackend()
+        self._tcp_server = backend.serve(
             self.handle_stream, host=self.host, port=self.port
         )
         await self._tcp_server.__aenter__()
