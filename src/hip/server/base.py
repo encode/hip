@@ -89,13 +89,14 @@ class HTTPConnection:
                 data = self._parser.send_response_body(b"")
                 self._stream.write(data)
 
+        self._stream.close()
+
 
 class Server:
     def __init__(self, app, host="127.0.0.1", port=8080):
         self.app = app
         self.host = host
         self.port = port
-        self.backend = NetworkBackend()
         self.url = f"http://{host}:{port}/"
 
         logging.basicConfig(
@@ -105,7 +106,8 @@ class Server:
         )
 
     def __enter__(self):
-        self._tcp_server = self.backend.serve(
+        backend = NetworkBackend()
+        self._tcp_server = backend.serve(
             self.handle_stream, host=self.host, port=self.port
         )
         self._tcp_server.__enter__()
