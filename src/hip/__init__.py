@@ -1,4 +1,4 @@
-from . import backends, parsers
+from . import apps, backends, parsers
 from .client import Client
 from .core.content import HTML, JSON, Binary, Content, Text
 from .core.forms import File, Files, Form, MultiPart
