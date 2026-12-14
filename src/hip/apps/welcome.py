@@ -1,10 +1,9 @@
-from importlib.resources import files
 import pathlib
 
 from ..core import File, Request, Response
 
-HOME = pathlib.Path(__file__).parent.joinpath("welcome.html")
-NOT_FOUND = pathlib.Path(__file__).parent.joinpath("404.html")
+HOME = str(pathlib.Path(__file__).parent.joinpath("welcome.html"))
+NOT_FOUND = str(pathlib.Path(__file__).parent.joinpath("404.html"))
 
 
 def app(request: Request) -> Response:

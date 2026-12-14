@@ -30,6 +30,7 @@ __all__ = [
     "StatusCode",
     "Stream",
     "Text",
+    "apps",
     "backends",
     "parsers",
 ]
