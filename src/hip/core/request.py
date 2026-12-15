@@ -25,9 +25,6 @@ class Method:
                 raise ValueError(f"Non-standard method {method!r}")
         self._method = method
 
-    def has_body(self) -> bool:
-        return self._method in ("POST", "PUT", "PATCH")
-
     def __eq__(self, other: object) -> bool:
         return str(self) == str(other)
 
@@ -56,7 +53,7 @@ class Request:
             content
             if isinstance(content, Content)
             else Binary(content)
-            if isinstance(content, bytes) or self.method.has_body()
+            if isinstance(content, bytes)
             else Empty()
         )
 

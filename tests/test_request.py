@@ -51,7 +51,6 @@ def test_request_empty_post():
     assert r.url == "https://example.com"
     assert r.headers == {
         "Host": "example.com",
-        "Content-Length": "0",
     }
     assert r.body == b""
 
