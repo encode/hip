@@ -14,6 +14,8 @@ def redirect(request):
 
 
 def echo(request):
+    body = bytes(request.content)
+
     response = hip.Response(
         200,
         content=hip.JSON(
@@ -21,7 +23,7 @@ def echo(request):
                 "method": str(request.method),
                 "query-params": dict(request.url.params.items()),
                 "content-type": request.headers.get("Content-Type"),
-                "json": json.loads(request.body) if request.body else None,
+                "json": json.loads(body) if body else None,
             }
         ),
     )
@@ -80,7 +82,7 @@ def test_get(client, server):
     r = client.get(server.url)
     assert r.status_code == 200
     assert (
-        r.body == b'{"method":"GET","query-params":{},"content-type":null,"json":null}'
+        bytes(r.content) == b'{"method":"GET","query-params":{},"content-type":null,"json":null}'
     )
     assert r.content == {
         "method": "GET",
@@ -189,7 +191,7 @@ def test_response_invalid_content_type(client):
     with hip.Server(invalid_content_type) as server:
         response = client.get(server.url)
 
-    assert response.body == b"hello"
+    assert bytes(response.content) == b"hello"
 
 
 def test_response_with_json_suffix(client):
@@ -205,7 +207,7 @@ def test_response_with_unregistered_media_type(client):
         response = client.get(server.url)
 
     assert isinstance(response.content, hip.Binary)
-    assert response.body == b"\x00\x01\x02"
+    assert bytes(response.content) == b"\x00\x01\x02"
 
 
 def test_get_with_invalid_scheme(client):
@@ -217,7 +219,7 @@ def test_redirect(client):
     with hip.Server(redirect) as server:
         r = client.get(server.url + "redirect")
         assert r.status_code == 200
-        assert r.body == b"hello, world!"
+        assert bytes(r.content) == b"hello, world!"
 
 
 def redirect_to_invalid_url(request):
@@ -232,7 +234,7 @@ def test_redirect_to_invalid_url(client):
         response = client.get(server.url + "redirect")
 
         assert response.status_code == 302
-        assert response.body == b""
+        assert bytes(response.content) == b""
 
 
 def gzip_response(request):
@@ -251,7 +253,7 @@ def test_client_receives_gzip_response(client):
     with hip.Server(gzip_response) as server:
         response = client.get(server.url)
 
-    assert response.body == b"Hello, world."
+    assert bytes(response.content) == b"Hello, world."
 
 
 def test_client_receives_mixed_case_gzip_response(client):
@@ -268,7 +270,7 @@ def test_client_receives_mixed_case_gzip_response(client):
     with hip.Server(app) as server:
         response = client.get(server.url)
 
-    assert response.body == b"Hello, world."
+    assert bytes(response.content) == b"Hello, world."
 
 
 def test_client_streams_gzip_response(client):

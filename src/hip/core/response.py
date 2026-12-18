@@ -165,9 +165,5 @@ class Response:
         # message-body, although it MAY be of zero length.
         self.headers = self.headers.copy_update(self.content.headers())
 
-    @property
-    def body(self) -> bytes:
-        return bytes(self.content)
-
     def __repr__(self) -> str:
         return f"<Response [{self.status_code}]>"

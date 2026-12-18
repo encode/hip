@@ -75,9 +75,5 @@ class Request:
         # the request's message-headers.
         self.headers = self.headers.copy_update(self.content.headers())
 
-    @property
-    def body(self) -> bytes:
-        return bytes(self.content)
-
     def __repr__(self) -> str:
         return f"<Request [{self.method} {str(self.url)!r}]>"
