@@ -69,7 +69,9 @@ class Connection(Transport):
         request = Request(method, url, headers=headers, content=content)
         with self.send(request) as (status_code, resp_headers, stream):
             body = stream.read()
-        return Response(status_code, headers=resp_headers, content=Binary(body))
+        return Response(
+            status_code, headers=resp_headers, content=Binary(body) if body else None
+        )
 
     # Send the request...
     def _send_head(self, request: Request) -> None:

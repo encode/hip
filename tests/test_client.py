@@ -14,7 +14,7 @@ def redirect(request):
 
 
 def echo(request):
-    body = bytes(request.content)
+    body = b"" if request.content is None else bytes(request.content)
     response = hip.Response(
         200,
         content=hip.JSON(

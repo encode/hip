@@ -54,7 +54,7 @@ class HTTPConnection:
                 method=method.decode("ascii"),
                 url=url.decode("ascii"),
                 headers=[(k.decode("ascii"), v.decode("ascii")) for k, v in headers],
-                content=Binary(body),
+                content=Binary(body) if body else None,
             )
             try:
                 response = self._endpoint(request)
