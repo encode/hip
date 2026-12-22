@@ -194,6 +194,9 @@ class Empty(Content):
     def headers(self) -> Headers:
         return Headers()
 
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Empty)
+
     def __bytes__(self) -> bytes:
         return b""
 
