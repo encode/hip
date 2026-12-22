@@ -84,70 +84,82 @@ def test_get(client, server):
         bytes(r.content)
         == b'{"method":"GET","query-params":{},"content-type":null,"json":null}'
     )
-    assert r.content == hip.JSON({
-        "method": "GET",
-        "query-params": {},
-        "content-type": None,
-        "json": None,
-    })
+    assert r.content == hip.JSON(
+        {
+            "method": "GET",
+            "query-params": {},
+            "content-type": None,
+            "json": None,
+        }
+    )
 
 
 def test_post(client, server):
     data = hip.JSON({"data": 123})
     r = client.post(server.url, content=data)
     assert r.status_code == 200
-    assert r.content == hip.JSON({
-        "method": "POST",
-        "query-params": {},
-        "content-type": "application/json",
-        "json": {"data": 123},
-    })
+    assert r.content == hip.JSON(
+        {
+            "method": "POST",
+            "query-params": {},
+            "content-type": "application/json",
+            "json": {"data": 123},
+        }
+    )
 
 
 def test_put(client, server):
     data = hip.JSON({"data": 123})
     r = client.put(server.url, content=data)
     assert r.status_code == 200
-    assert r.content == hip.JSON({
-        "method": "PUT",
-        "query-params": {},
-        "content-type": "application/json",
-        "json": {"data": 123},
-    })
+    assert r.content == hip.JSON(
+        {
+            "method": "PUT",
+            "query-params": {},
+            "content-type": "application/json",
+            "json": {"data": 123},
+        }
+    )
 
 
 def test_patch(client, server):
     data = hip.JSON({"data": 123})
     r = client.patch(server.url, content=data)
     assert r.status_code == 200
-    assert r.content == hip.JSON({
-        "method": "PATCH",
-        "query-params": {},
-        "content-type": "application/json",
-        "json": {"data": 123},
-    })
+    assert r.content == hip.JSON(
+        {
+            "method": "PATCH",
+            "query-params": {},
+            "content-type": "application/json",
+            "json": {"data": 123},
+        }
+    )
 
 
 def test_delete(client, server):
     r = client.delete(server.url)
     assert r.status_code == 200
-    assert r.content == hip.JSON({
-        "method": "DELETE",
-        "query-params": {},
-        "content-type": None,
-        "json": None,
-    })
+    assert r.content == hip.JSON(
+        {
+            "method": "DELETE",
+            "query-params": {},
+            "content-type": None,
+            "json": None,
+        }
+    )
 
 
 def test_request(client, server):
     r = client.request("GET", server.url)
     assert r.status_code == 200
-    assert r.content == hip.JSON({
-        "method": "GET",
-        "query-params": {},
-        "content-type": None,
-        "json": None,
-    })
+    assert r.content == hip.JSON(
+        {
+            "method": "GET",
+            "query-params": {},
+            "content-type": None,
+            "json": None,
+        }
+    )
 
 
 def test_stream(client, server):
@@ -234,7 +246,7 @@ def test_redirect_to_invalid_url(client):
         response = client.get(server.url + "redirect")
 
         assert response.status_code == 302
-        assert response.content == hip.Binary(b'')
+        assert response.content == hip.Binary(b"")
 
 
 def gzip_response(request):

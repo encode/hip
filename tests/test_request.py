@@ -11,7 +11,7 @@ def test_request():
     assert repr(r.method) == "<Method GET>"
     assert r.url == "https://example.com"
     assert r.headers == {"Host": "example.com"}
-    assert r.content == hip.Empty()
+    assert r.content is None
 
 
 def test_request_bytes():
@@ -52,7 +52,7 @@ def test_request_empty_post():
     assert r.headers == {
         "Host": "example.com",
     }
-    assert r.content == hip.Empty()
+    assert r.content is None
 
 
 @pytest.mark.parametrize("method", ["CONNECT", "OPTIONS", "TRACE"])

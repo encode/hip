@@ -1,6 +1,6 @@
 import typing
 
-from .content import Content, Empty
+from .content import Content
 from .headers import Headers
 
 __all__ = ["Response", "StatusCode"]
@@ -146,7 +146,7 @@ class Response:
             else status_code
         )
         self.headers = Headers(headers) if not isinstance(headers, Headers) else headers
-        self.content = content if content is not None else Empty()
+        self.content = content
 
         if content is not None:
             # https://datatracker.ietf.org/doc/html/rfc2616#section-4.3

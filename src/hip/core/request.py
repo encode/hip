@@ -1,4 +1,4 @@
-from .content import Content, Empty
+from .content import Content
 from .headers import Headers
 from .urls import URL
 
@@ -49,7 +49,7 @@ class Request:
         self.method = Method(method) if not isinstance(method, Method) else method
         self.url = URL(url) if not isinstance(url, URL) else url
         self.headers = Headers(headers) if not isinstance(headers, Headers) else headers
-        self.content: Content = content if content is not None else Empty()
+        self.content = content
 
         # https://datatracker.ietf.org/doc/html/rfc2616#section-14.23
         # RFC 2616, Section 14.23, Host.

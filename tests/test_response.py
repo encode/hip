@@ -11,17 +11,16 @@ def test_response():
     assert repr(r.status_code) == "<StatusCode [200 OK]>"
     assert r.status_code.is_2xx_success()
     assert r.headers == {}
-    assert r.content == hip.Empty()
+    assert r.content is None
 
 
 def test_response_204():
     r = hip.Response(204)
 
     assert repr(r) == "<Response [204 No Content]>"
-    assert repr(r.content) == "<Empty>"
     assert r.status_code == 204
     assert r.headers == {}
-    assert r.content == hip.Empty()
+    assert r.content is None
 
 
 def test_response_redirect():

@@ -10,8 +10,6 @@ __all__ = [
     "JSON",
     "Binary",
     "Content",
-    "Empty",
-    # Response Content Types
     "Text",
 ]
 
@@ -182,26 +180,6 @@ class Binary(Content):
 
     def __repr__(self) -> str:
         return f"<Binary {self._content!r}>"
-
-
-class Empty(Content):
-    def __init__(self) -> None:
-        pass
-
-    def open(self) -> Stream:
-        return ByteStream(b"")
-
-    def headers(self) -> Headers:
-        return Headers()
-
-    def __eq__(self, other: object) -> bool:
-        return isinstance(other, Empty)
-
-    def __bytes__(self) -> bytes:
-        return b""
-
-    def __repr__(self) -> str:
-        return "<Empty>"
 
 
 def select_media(choices: dict[str, type[Content]], content_type: str) -> type[Content]:

@@ -1,6 +1,6 @@
 from . import backends, parsers
 from .client import Client
-from .core.content import Empty, HTML, JSON, Binary, Content, Text
+from .core.content import HTML, JSON, Binary, Content, Text
 from .core.forms import File, Files, Form, MultiPart
 from .core.headers import Headers
 from .core.queryparams import QueryParams
@@ -17,7 +17,6 @@ __all__ = [
     "Binary",
     "Client",
     "Content",
-    "Empty",
     "File",
     "Files",
     "Form",

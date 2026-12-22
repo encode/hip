@@ -1,4 +1,4 @@
-from .content import HTML, JSON, Binary, Content, Empty, Text
+from .content import HTML, JSON, Binary, Content, Text
 from .forms import File, Files, Form, MultiPart
 from .headers import Headers
 from .queryparams import QueryParams
@@ -13,7 +13,6 @@ __all__ = [
     "URL",
     "Binary",
     "Content",
-    "Empty",
     "File",
     "Files",
     "Form",
