@@ -11,7 +11,7 @@ def test_response():
     assert repr(r.status_code) == "<StatusCode [200 OK]>"
     assert r.status_code.is_2xx_success()
     assert r.headers == {}
-    assert bytes(r.content) == b""
+    assert r.content == hip.Empty()
 
 
 def test_response_204():
@@ -21,7 +21,7 @@ def test_response_204():
     assert repr(r.content) == "<Empty>"
     assert r.status_code == 204
     assert r.headers == {}
-    assert bytes(r.content) == b""
+    assert r.content == hip.Empty()
 
 
 def test_response_redirect():
@@ -51,7 +51,7 @@ def test_response_bytes():
     assert r.headers == {
         "Content-Length": "12",
     }
-    assert bytes(r.content) == b"Hello, world"
+    assert r.content == hip.Binary(b"Hello, world")
 
 
 def test_response_json():
@@ -63,7 +63,7 @@ def test_response_json():
         "Content-Length": "22",
         "Content-Type": "application/json",
     }
-    assert bytes(r.content) == b'{"msg":"Hello, world"}'
+    assert r.content == hip.JSON({"msg": "Hello, world"})
 
 
 def test_response_with_invalid_code():

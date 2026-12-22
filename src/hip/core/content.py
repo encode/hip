@@ -75,9 +75,7 @@ class JSON(Content):
 
     # Built-ins.
     def __eq__(self, other: object) -> bool:
-        if isinstance(other, JSON):
-            return bool(self._data == other._data)
-        return bool(self._data == other)
+        return isinstance(other, JSON) and self._data == other._data
 
     def __str__(self) -> str:
         return self._content.decode("utf-8")
@@ -112,6 +110,9 @@ class Text(Content):
         source = stream.read()
         text = source.decode("utf-8")
         return Text(text, source)
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Text) and self._text == other._text
 
     def __str__(self) -> str:
         return self._text
@@ -172,6 +173,9 @@ class Binary(Content):
     def parse(self, stream: Stream) -> Content:
         source = stream.read()
         return Binary(source)
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Binary) and self._content == other._content
 
     def __bytes__(self) -> bytes:
         return self._content

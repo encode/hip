@@ -11,7 +11,7 @@ def test_request():
     assert repr(r.method) == "<Method GET>"
     assert r.url == "https://example.com"
     assert r.headers == {"Host": "example.com"}
-    assert bytes(r.content) == b""
+    assert r.content == hip.Empty()
 
 
 def test_request_bytes():
@@ -25,7 +25,7 @@ def test_request_bytes():
         "Host": "example.com",
         "Content-Length": "12",
     }
-    assert bytes(r.content) == b"Hello, world"
+    assert r.content == hip.Binary(b"Hello, world")
 
 
 def test_request_json():
@@ -40,7 +40,7 @@ def test_request_json():
         "Content-Length": "22",
         "Content-Type": "application/json",
     }
-    assert bytes(r.content) == b'{"msg":"Hello, world"}'
+    assert r.content == hip.JSON({"msg": "Hello, world"})
 
 
 def test_request_empty_post():
@@ -52,7 +52,7 @@ def test_request_empty_post():
     assert r.headers == {
         "Host": "example.com",
     }
-    assert bytes(r.content) == b""
+    assert r.content == hip.Empty()
 
 
 @pytest.mark.parametrize("method", ["CONNECT", "OPTIONS", "TRACE"])
