@@ -148,16 +148,17 @@ class Response:
         self.headers = Headers(headers) if not isinstance(headers, Headers) else headers
         self.content = content if isinstance(content, Content) else Empty()
 
-        # https://datatracker.ietf.org/doc/html/rfc2616#section-4.3
-        # RFC 2616, Section 4.3, Message Body.
-        #
-        # All responses to the HEAD request method
-        # MUST NOT include a message-body, even though the presence of entity-
-        # header fields might lead one to believe they do. All 1xx
-        # (informational), 204 (no content), and 304 (not modified) responses
-        # MUST NOT include a message-body. All other responses do include a
-        # message-body, although it MAY be of zero length.
-        self.headers = self.headers.copy_update(self.content.headers())
+        if content is not None:
+            # https://datatracker.ietf.org/doc/html/rfc2616#section-4.3
+            # RFC 2616, Section 4.3, Message Body.
+            #
+            # All responses to the HEAD request method
+            # MUST NOT include a message-body, even though the presence of entity-
+            # header fields might lead one to believe they do. All 1xx
+            # (informational), 204 (no content), and 304 (not modified) responses
+            # MUST NOT include a message-body. All other responses do include a
+            # message-body, although it MAY be of zero length.
+            self.headers = self.headers.copy_update(content.headers())
 
     def __repr__(self) -> str:
         return f"<Response [{self.status_code}]>"

@@ -61,13 +61,14 @@ class Request:
         if "Host" not in self.headers:
             self.headers = self.headers.copy_set("Host", self.url.netloc)
 
-        # https://datatracker.ietf.org/doc/html/rfc2616#section-4.3
-        # RFC 2616, Section 4.3, Message Body.
-        #
-        # The presence of a message-body in a request is signaled by the
-        # inclusion of a Content-Length or Transfer-Encoding header field in
-        # the request's message-headers.
-        self.headers = self.headers.copy_update(self.content.headers())
+        if content is not None:
+            # https://datatracker.ietf.org/doc/html/rfc2616#section-4.3
+            # RFC 2616, Section 4.3, Message Body.
+            #
+            # The presence of a message-body in a request is signaled by the
+            # inclusion of a Content-Length or Transfer-Encoding header field in
+            # the request's message-headers.
+            self.headers = self.headers.copy_update(content.headers())
 
     def __repr__(self) -> str:
         return f"<Request [{self.method} {str(self.url)!r}]>"

@@ -1,6 +1,6 @@
 import types
 
-from ..core.content import Content
+from ..core.content import Binary, Content
 from ..core.headers import Headers
 from ..core.request import Method, Request
 from ..core.response import Response, StatusCode
@@ -36,9 +36,9 @@ class Transport:
         method: Method | str,
         url: URL | str,
         headers: Headers | dict[str, str] | None = None,
-        content: Content | bytes | None = None,
+        content: Content | None = None,
     ) -> Response:
         request = Request(method, url, headers=headers, content=content)
         with self.send(request) as (status, resp_headers, stream):
             body = stream.read()
-        return Response(status, headers=resp_headers, content=body)
+        return Response(status, headers=resp_headers, content=Binary(body))
