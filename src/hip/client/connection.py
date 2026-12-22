@@ -6,7 +6,7 @@ import zlib
 from .. import parsers
 from ..backends.base import BaseNetworkStream
 from ..backends.sync import NetworkBackend
-from ..core.content import Content, Binary
+from ..core.content import Binary, Content
 from ..core.headers import Headers
 from ..core.request import Method, Request
 from ..core.response import Response, StatusCode

@@ -25,9 +25,6 @@ class Method:
                 raise ValueError(f"Non-standard method {method!r}")
         self._method = method
 
-    def has_body(self) -> bool:
-        return self._method in ("POST", "PUT", "PATCH")
-
     def __eq__(self, other: object) -> bool:
         return str(self) == str(other)
 
@@ -52,13 +49,13 @@ class Request:
         self.method = Method(method) if not isinstance(method, Method) else method
         self.url = URL(url) if not isinstance(url, URL) else url
         self.headers = Headers(headers) if not isinstance(headers, Headers) else headers
-        self.content: Content = content if isinstance(content, Content) else Empty()
+        self.content: Content = content if content is not None else Empty()
 
         # https://datatracker.ietf.org/doc/html/rfc2616#section-14.23
         # RFC 2616, Section 14.23, Host.
         #
         # A client MUST include a Host header field in all HTTP/1.1 request messages.
-        if "Host" not in self.headers:
+        if self.url.netloc:
             self.headers = self.headers.copy_set("Host", self.url.netloc)
 
         if content is not None:
