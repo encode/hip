@@ -1,6 +1,6 @@
 import typing
 
-from .content import Binary, Content, Empty
+from .content import Content
 from .headers import Headers
 
 __all__ = ["Response", "StatusCode"]
@@ -138,7 +138,7 @@ class Response:
         status_code: StatusCode | int,
         *,
         headers: Headers | dict[str, str] | None = None,
-        content: Content | bytes | None = None,
+        content: Content | None = None,
     ) -> None:
         self.status_code = (
             StatusCode(status_code)
@@ -146,28 +146,19 @@ class Response:
             else status_code
         )
         self.headers = Headers(headers) if not isinstance(headers, Headers) else headers
-        self.content = (
-            content
-            if isinstance(content, Content)
-            else Binary(content)
-            if isinstance(content, bytes) or self.status_code.has_body()
-            else Empty()
-        )
+        self.content = content
 
-        # https://datatracker.ietf.org/doc/html/rfc2616#section-4.3
-        # RFC 2616, Section 4.3, Message Body.
-        #
-        # All responses to the HEAD request method
-        # MUST NOT include a message-body, even though the presence of entity-
-        # header fields might lead one to believe they do. All 1xx
-        # (informational), 204 (no content), and 304 (not modified) responses
-        # MUST NOT include a message-body. All other responses do include a
-        # message-body, although it MAY be of zero length.
-        self.headers = self.headers.copy_update(self.content.headers())
-
-    @property
-    def body(self) -> bytes:
-        return bytes(self.content)
+        if content is not None:
+            # https://datatracker.ietf.org/doc/html/rfc2616#section-4.3
+            # RFC 2616, Section 4.3, Message Body.
+            #
+            # All responses to the HEAD request method
+            # MUST NOT include a message-body, even though the presence of entity-
+            # header fields might lead one to believe they do. All 1xx
+            # (informational), 204 (no content), and 304 (not modified) responses
+            # MUST NOT include a message-body. All other responses do include a
+            # message-body, although it MAY be of zero length.
+            self.headers = self.headers.copy_update(content.headers())
 
     def __repr__(self) -> str:
         return f"<Response [{self.status_code}]>"

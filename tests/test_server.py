@@ -60,4 +60,4 @@ def test_server_internal_server_error():
         response = client.get(server.url)
 
     assert response.status_code == 500
-    assert response.body == b"Internal Server Error"
+    assert bytes(response.content) == b"Internal Server Error"

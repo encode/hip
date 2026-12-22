@@ -10,8 +10,6 @@ __all__ = [
     "JSON",
     "Binary",
     "Content",
-    "Empty",
-    # Response Content Types
     "Text",
 ]
 
@@ -26,11 +24,6 @@ class Content:
     @classmethod
     def parse(self, stream: Stream) -> "Content":
         raise NotImplementedError()
-
-    def __bytes__(self) -> bytes:
-        raise TypeError(
-            f"Content {self.__class__.__name__} does not support a bytes interface."
-        )
 
 
 class JSON(Content):
@@ -80,9 +73,7 @@ class JSON(Content):
 
     # Built-ins.
     def __eq__(self, other: object) -> bool:
-        if isinstance(other, JSON):
-            return bool(self._data == other._data)
-        return bool(self._data == other)
+        return isinstance(other, JSON) and self._data == other._data
 
     def __str__(self) -> str:
         return self._content.decode("utf-8")
@@ -117,6 +108,9 @@ class Text(Content):
         source = stream.read()
         text = source.decode("utf-8")
         return Text(text, source)
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Text) and self._text == other._text
 
     def __str__(self) -> str:
         return self._text
@@ -178,28 +172,14 @@ class Binary(Content):
         source = stream.read()
         return Binary(source)
 
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Binary) and self._content == other._content
+
     def __bytes__(self) -> bytes:
         return self._content
 
     def __repr__(self) -> str:
         return f"<Binary {self._content!r}>"
-
-
-class Empty(Content):
-    def __init__(self) -> None:
-        pass
-
-    def open(self) -> Stream:
-        return ByteStream(b"")
-
-    def headers(self) -> Headers:
-        return Headers()
-
-    def __bytes__(self) -> bytes:
-        return b""
-
-    def __repr__(self) -> str:
-        return "<Empty>"
 
 
 def select_media(choices: dict[str, type[Content]], content_type: str) -> type[Content]:

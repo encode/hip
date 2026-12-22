@@ -41,7 +41,7 @@ class Client:
         method: Method | str,
         url: URL | str,
         headers: Headers | dict[str, str] | None = None,
-        content: Content | bytes | None = None,
+        content: Content | None = None,
     ) -> Request:
         return Request(
             method=method,
@@ -55,7 +55,7 @@ class Client:
         method: Method | str,
         url: URL | str,
         headers: Headers | dict[str, str] | None = None,
-        content: Content | bytes | None = None,
+        content: Content | None = None,
     ) -> Response:
         request = self.build_request(method, url, headers=headers, content=content)
         with self.via.send(request) as (status_code, resp_headers, stream):
@@ -79,7 +79,7 @@ class Client:
         self,
         url: URL | str,
         headers: Headers | dict[str, str] | None = None,
-        content: Content | bytes | None = None,
+        content: Content | None = None,
     ):
         return self.request("POST", url, headers=headers, content=content)
 
@@ -87,7 +87,7 @@ class Client:
         self,
         url: URL | str,
         headers: Headers | dict[str, str] | None = None,
-        content: Content | bytes | None = None,
+        content: Content | None = None,
     ):
         return self.request("PUT", url, headers=headers, content=content)
 
@@ -95,7 +95,7 @@ class Client:
         self,
         url: URL | str,
         headers: Headers | dict[str, str] | None = None,
-        content: Content | bytes | None = None,
+        content: Content | None = None,
     ):
         return self.request("PATCH", url, headers=headers, content=content)
 

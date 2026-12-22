@@ -382,6 +382,3 @@ def test_content():
 
     with pytest.raises(NotImplementedError):
         content.parse(hip.Stream())
-
-    with pytest.raises(TypeError):
-        bytes(content)

@@ -14,6 +14,7 @@ def redirect(request):
 
 
 def echo(request):
+    body = b"" if request.content is None else bytes(request.content)
     response = hip.Response(
         200,
         content=hip.JSON(
@@ -21,7 +22,7 @@ def echo(request):
                 "method": str(request.method),
                 "query-params": dict(request.url.params.items()),
                 "content-type": request.headers.get("Content-Type"),
-                "json": json.loads(request.body) if request.body else None,
+                "json": json.loads(body) if body else None,
             }
         ),
     )
@@ -32,7 +33,7 @@ def json_response_with_content_type_options(request):
     return hip.Response(
         200,
         headers={"Content-Type": 'application/json; title="hello\\"world"'},
-        content=b'{"message":"hello"}',
+        content=hip.Binary(b'{"message":"hello"}'),
     )
 
 
@@ -40,7 +41,7 @@ def invalid_content_type(request):
     return hip.Response(
         200,
         headers={"Content-Type": "; charset=utf-8"},
-        content=b"hello",
+        content=hip.Binary(b"hello"),
     )
 
 
@@ -48,7 +49,7 @@ def application_problem_json_response(request):
     return hip.Response(
         403,
         headers={"Content-Type": "application/problem+json"},
-        content=b'{"detail":"Forbidden"}',
+        content=hip.Binary(b'{"detail":"Forbidden"}'),
     )
 
 
@@ -56,7 +57,7 @@ def application_octet_stream_response(request):
     return hip.Response(
         200,
         headers={"Content-Type": "application/octet-stream"},
-        content=b"\x00\x01\x02",
+        content=hip.Binary(b"\x00\x01\x02"),
     )
 
 
@@ -80,72 +81,85 @@ def test_get(client, server):
     r = client.get(server.url)
     assert r.status_code == 200
     assert (
-        r.body == b'{"method":"GET","query-params":{},"content-type":null,"json":null}'
+        bytes(r.content)
+        == b'{"method":"GET","query-params":{},"content-type":null,"json":null}'
     )
-    assert r.content == {
-        "method": "GET",
-        "query-params": {},
-        "content-type": None,
-        "json": None,
-    }
+    assert r.content == hip.JSON(
+        {
+            "method": "GET",
+            "query-params": {},
+            "content-type": None,
+            "json": None,
+        }
+    )
 
 
 def test_post(client, server):
     data = hip.JSON({"data": 123})
     r = client.post(server.url, content=data)
     assert r.status_code == 200
-    assert r.content == {
-        "method": "POST",
-        "query-params": {},
-        "content-type": "application/json",
-        "json": {"data": 123},
-    }
+    assert r.content == hip.JSON(
+        {
+            "method": "POST",
+            "query-params": {},
+            "content-type": "application/json",
+            "json": {"data": 123},
+        }
+    )
 
 
 def test_put(client, server):
     data = hip.JSON({"data": 123})
     r = client.put(server.url, content=data)
     assert r.status_code == 200
-    assert r.content == {
-        "method": "PUT",
-        "query-params": {},
-        "content-type": "application/json",
-        "json": {"data": 123},
-    }
+    assert r.content == hip.JSON(
+        {
+            "method": "PUT",
+            "query-params": {},
+            "content-type": "application/json",
+            "json": {"data": 123},
+        }
+    )
 
 
 def test_patch(client, server):
     data = hip.JSON({"data": 123})
     r = client.patch(server.url, content=data)
     assert r.status_code == 200
-    assert r.content == {
-        "method": "PATCH",
-        "query-params": {},
-        "content-type": "application/json",
-        "json": {"data": 123},
-    }
+    assert r.content == hip.JSON(
+        {
+            "method": "PATCH",
+            "query-params": {},
+            "content-type": "application/json",
+            "json": {"data": 123},
+        }
+    )
 
 
 def test_delete(client, server):
     r = client.delete(server.url)
     assert r.status_code == 200
-    assert r.content == {
-        "method": "DELETE",
-        "query-params": {},
-        "content-type": None,
-        "json": None,
-    }
+    assert r.content == hip.JSON(
+        {
+            "method": "DELETE",
+            "query-params": {},
+            "content-type": None,
+            "json": None,
+        }
+    )
 
 
 def test_request(client, server):
     r = client.request("GET", server.url)
     assert r.status_code == 200
-    assert r.content == {
-        "method": "GET",
-        "query-params": {},
-        "content-type": None,
-        "json": None,
-    }
+    assert r.content == hip.JSON(
+        {
+            "method": "GET",
+            "query-params": {},
+            "content-type": None,
+            "json": None,
+        }
+    )
 
 
 def test_stream(client, server):
@@ -182,14 +196,14 @@ def test_response_content_type_with_options(client):
     with hip.Server(json_response_with_content_type_options) as server:
         response = client.get(server.url)
 
-    assert response.content == {"message": "hello"}
+    assert response.content == hip.JSON({"message": "hello"})
 
 
 def test_response_invalid_content_type(client):
     with hip.Server(invalid_content_type) as server:
         response = client.get(server.url)
 
-    assert response.body == b"hello"
+    assert bytes(response.content) == b"hello"
 
 
 def test_response_with_json_suffix(client):
@@ -197,7 +211,7 @@ def test_response_with_json_suffix(client):
         response = client.get(server.url)
 
     assert response.status_code == 403
-    assert response.content == {"detail": "Forbidden"}
+    assert response.content == hip.JSON({"detail": "Forbidden"})
 
 
 def test_response_with_unregistered_media_type(client):
@@ -205,7 +219,7 @@ def test_response_with_unregistered_media_type(client):
         response = client.get(server.url)
 
     assert isinstance(response.content, hip.Binary)
-    assert response.body == b"\x00\x01\x02"
+    assert bytes(response.content) == b"\x00\x01\x02"
 
 
 def test_get_with_invalid_scheme(client):
@@ -217,7 +231,7 @@ def test_redirect(client):
     with hip.Server(redirect) as server:
         r = client.get(server.url + "redirect")
         assert r.status_code == 200
-        assert r.body == b"hello, world!"
+        assert bytes(r.content) == b"hello, world!"
 
 
 def redirect_to_invalid_url(request):
@@ -232,7 +246,7 @@ def test_redirect_to_invalid_url(client):
         response = client.get(server.url + "redirect")
 
         assert response.status_code == 302
-        assert response.body == b""
+        assert response.content == hip.Binary(b"")
 
 
 def gzip_response(request):
@@ -243,7 +257,7 @@ def gzip_response(request):
             "Content-Type": "text/plain",
             "Content-Encoding": "gzip",
         },
-        content=gzip.compress(b"Hello, world."),
+        content=hip.Binary(gzip.compress(b"Hello, world.")),
     )
 
 
@@ -251,7 +265,7 @@ def test_client_receives_gzip_response(client):
     with hip.Server(gzip_response) as server:
         response = client.get(server.url)
 
-    assert response.body == b"Hello, world."
+    assert response.content == hip.Text("Hello, world.")
 
 
 def test_client_receives_mixed_case_gzip_response(client):
@@ -262,13 +276,13 @@ def test_client_receives_mixed_case_gzip_response(client):
                 "Content-Type": "text/plain",
                 "Content-Encoding": "GZip",
             },
-            content=gzip.compress(b"Hello, world."),
+            content=hip.Binary(gzip.compress(b"Hello, world.")),
         )
 
     with hip.Server(app) as server:
         response = client.get(server.url)
 
-    assert response.body == b"Hello, world."
+    assert response.content == hip.Text("Hello, world.")
 
 
 def test_client_streams_gzip_response(client):
@@ -285,7 +299,7 @@ def test_client_streams_gzip_response(client):
 
 def test_client_rejects_truncated_gzip_response(client):
     def app(request):
-        content = gzip.compress(b"Hello, world.")[:-8]
+        content = hip.Binary(gzip.compress(b"Hello, world.")[:-8])
         return hip.Response(
             200,
             headers={
@@ -310,7 +324,7 @@ def test_client_rejects_invalid_gzip_response(client):
                 "Content-Type": "text/plain",
                 "Content-Encoding": "gzip",
             },
-            content=b"not gzip content",
+            content=hip.Binary(b"not gzip content"),
         )
 
     with (
@@ -332,7 +346,7 @@ def test_client_streams_gzip_response_in_multiple_chunks(client):
                 "Content-Type": "application/octet-stream",
                 "Content-Encoding": "gzip",
             },
-            content=gzipped,
+            content=hip.Binary(gzipped),
         )
 
     with hip.Server(app) as server:

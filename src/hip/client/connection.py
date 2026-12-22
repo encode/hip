@@ -6,7 +6,7 @@ import zlib
 from .. import parsers
 from ..backends.base import BaseNetworkStream
 from ..backends.sync import NetworkBackend
-from ..core.content import Content
+from ..core.content import Binary, Content
 from ..core.headers import Headers
 from ..core.request import Method, Request
 from ..core.response import Response, StatusCode
@@ -63,13 +63,15 @@ class Connection(Transport):
         method: Method | str,
         url: URL | str,
         headers: Headers | dict[str, str] | None = None,
-        content: Content | bytes | None = None,
+        content: Content | None = None,
     ) -> Response:
         url = self._origin.join(url)
         request = Request(method, url, headers=headers, content=content)
         with self.send(request) as (status_code, resp_headers, stream):
             body = stream.read()
-        return Response(status_code, headers=resp_headers, content=body)
+        return Response(
+            status_code, headers=resp_headers, content=Binary(body) if body else None
+        )
 
     # Send the request...
     def _send_head(self, request: Request) -> None:
@@ -82,10 +84,11 @@ class Connection(Transport):
         self._stream.write(data)
 
     def _send_body(self, request: Request) -> None:
-        with request.content.open() as stream:
-            while body := stream.read(64 * 1024):
-                data = self._parser.send_request_body(body)
-                self._stream.write(data)
+        if request.content is not None:
+            with request.content.open() as stream:
+                while body := stream.read(64 * 1024):
+                    data = self._parser.send_request_body(body)
+                    self._stream.write(data)
         data = self._parser.send_request_body(b"")
         self._stream.write(data)
 
