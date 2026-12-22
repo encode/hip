@@ -15,7 +15,6 @@ def redirect(request):
 
 def echo(request):
     body = bytes(request.content)
-
     response = hip.Response(
         200,
         content=hip.JSON(
@@ -34,7 +33,7 @@ def json_response_with_content_type_options(request):
     return hip.Response(
         200,
         headers={"Content-Type": 'application/json; title="hello\\"world"'},
-        content=b'{"message":"hello"}',
+        content=hip.Binary(b'{"message":"hello"}'),
     )
 
 
@@ -42,7 +41,7 @@ def invalid_content_type(request):
     return hip.Response(
         200,
         headers={"Content-Type": "; charset=utf-8"},
-        content=b"hello",
+        content=hip.Binary(b"hello"),
     )
 
 
@@ -50,7 +49,7 @@ def application_problem_json_response(request):
     return hip.Response(
         403,
         headers={"Content-Type": "application/problem+json"},
-        content=b'{"detail":"Forbidden"}',
+        content=hip.Binary(b'{"detail":"Forbidden"}'),
     )
 
 
@@ -58,7 +57,7 @@ def application_octet_stream_response(request):
     return hip.Response(
         200,
         headers={"Content-Type": "application/octet-stream"},
-        content=b"\x00\x01\x02",
+        content=hip.Binary(b"\x00\x01\x02"),
     )
 
 
@@ -82,7 +81,8 @@ def test_get(client, server):
     r = client.get(server.url)
     assert r.status_code == 200
     assert (
-        bytes(r.content) == b'{"method":"GET","query-params":{},"content-type":null,"json":null}'
+        bytes(r.content)
+        == b'{"method":"GET","query-params":{},"content-type":null,"json":null}'
     )
     assert r.content == {
         "method": "GET",
@@ -245,7 +245,7 @@ def gzip_response(request):
             "Content-Type": "text/plain",
             "Content-Encoding": "gzip",
         },
-        content=gzip.compress(b"Hello, world."),
+        content=hip.Binary(gzip.compress(b"Hello, world.")),
     )
 
 
@@ -264,7 +264,7 @@ def test_client_receives_mixed_case_gzip_response(client):
                 "Content-Type": "text/plain",
                 "Content-Encoding": "GZip",
             },
-            content=gzip.compress(b"Hello, world."),
+            content=hip.Binary(gzip.compress(b"Hello, world.")),
         )
 
     with hip.Server(app) as server:
@@ -287,7 +287,7 @@ def test_client_streams_gzip_response(client):
 
 def test_client_rejects_truncated_gzip_response(client):
     def app(request):
-        content = gzip.compress(b"Hello, world.")[:-8]
+        content = hip.Binary(gzip.compress(b"Hello, world.")[:-8])
         return hip.Response(
             200,
             headers={
@@ -312,7 +312,7 @@ def test_client_rejects_invalid_gzip_response(client):
                 "Content-Type": "text/plain",
                 "Content-Encoding": "gzip",
             },
-            content=b"not gzip content",
+            content=hip.Binary(b"not gzip content"),
         )
 
     with (
@@ -334,7 +334,7 @@ def test_client_streams_gzip_response_in_multiple_chunks(client):
                 "Content-Type": "application/octet-stream",
                 "Content-Encoding": "gzip",
             },
-            content=gzipped,
+            content=hip.Binary(gzipped),
         )
 
     with hip.Server(app) as server:

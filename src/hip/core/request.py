@@ -1,4 +1,4 @@
-from .content import Binary, Content, Empty
+from .content import Content, Empty
 from .headers import Headers
 from .urls import URL
 
@@ -47,18 +47,12 @@ class Request:
         method: Method | str,
         url: URL | str,
         headers: Headers | dict[str, str] | None = None,
-        content: Content | bytes | None = None,
+        content: Content | None = None,
     ) -> None:
         self.method = Method(method) if not isinstance(method, Method) else method
         self.url = URL(url) if not isinstance(url, URL) else url
         self.headers = Headers(headers) if not isinstance(headers, Headers) else headers
-        self.content: Content = (
-            content
-            if isinstance(content, Content)
-            else Binary(content)
-            if isinstance(content, bytes) or self.method.has_body()
-            else Empty()
-        )
+        self.content: Content = content if isinstance(content, Content) else Empty()
 
         # https://datatracker.ietf.org/doc/html/rfc2616#section-14.23
         # RFC 2616, Section 14.23, Host.

@@ -15,7 +15,7 @@ def test_request():
 
 
 def test_request_bytes():
-    content = b"Hello, world"
+    content = hip.Binary(b"Hello, world")
     r = hip.Request("POST", "https://example.com", content=content)
 
     assert repr(r) == "<Request [POST 'https://example.com']>"
@@ -51,7 +51,6 @@ def test_request_empty_post():
     assert r.url == "https://example.com"
     assert r.headers == {
         "Host": "example.com",
-        "Content-Length": "0",
     }
     assert bytes(r.content) == b""
 

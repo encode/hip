@@ -2,7 +2,7 @@ import datetime
 import logging
 import traceback
 
-from .. import Headers, Request, Response, Text, parsers
+from .. import Binary, Headers, Request, Response, Text, parsers
 from ..backends.sync import NetworkBackend, sleep
 
 __all__ = ["Server"]
@@ -54,7 +54,7 @@ class HTTPConnection:
                 method=method.decode("ascii"),
                 url=url.decode("ascii"),
                 headers=[(k.decode("ascii"), v.decode("ascii")) for k, v in headers],
-                content=body,
+                content=Binary(body),
             )
             try:
                 response = self._endpoint(request)

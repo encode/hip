@@ -27,11 +27,6 @@ class Content:
     def parse(self, stream: Stream) -> "Content":
         raise NotImplementedError()
 
-    def __bytes__(self) -> bytes:
-        raise TypeError(
-            f"Content {self.__class__.__name__} does not support a bytes interface."
-        )
-
 
 class JSON(Content):
     def __init__(self, data: typing.Any, source: bytes | None = None) -> None:

@@ -10,7 +10,7 @@ def test_response():
     assert r.status_code == 200
     assert repr(r.status_code) == "<StatusCode [200 OK]>"
     assert r.status_code.is_2xx_success()
-    assert r.headers == {"Content-Length": "0"}
+    assert r.headers == {}
     assert bytes(r.content) == b""
 
 
@@ -43,7 +43,7 @@ def test_response_server_error():
 
 
 def test_response_bytes():
-    content = b"Hello, world"
+    content = hip.Binary(b"Hello, world")
     r = hip.Response(200, content=content)
 
     assert repr(r) == "<Response [200 OK]>"
