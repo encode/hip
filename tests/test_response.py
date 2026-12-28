@@ -23,6 +23,12 @@ def test_response_204():
     assert r.content is None
 
 
+def test_response_continue():
+    r = hip.Response(100)
+
+    assert r.status_code.is_1xx_informational()
+
+
 def test_response_redirect():
     r = hip.Response(302)
 
