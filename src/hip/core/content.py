@@ -56,10 +56,9 @@ class JSON(Content):
 
     @classmethod
     def can_handle(self, content_type: str) -> bool:
-        media = content_type.split(';')[0]
-        return (
-            media == 'application/json' or
-            (media.startswith('application/') and media.endswith('+json'))
+        media = content_type.split(";")[0]
+        return media == "application/json" or (
+            media.startswith("application/") and media.endswith("+json")
         )
 
     @classmethod
@@ -117,8 +116,8 @@ class Text(Content):
 
     @classmethod
     def can_handle(self, content_type: str) -> bool:
-        media = content_type.split(';')[0]
-        return media.startswith('text/')
+        media = content_type.split(";")[0]
+        return media.startswith("text/")
 
     @classmethod
     def parse(self, stream: Stream) -> Content:
@@ -159,8 +158,8 @@ class HTML(Content):
 
     @classmethod
     def can_handle(self, content_type: str) -> bool:
-        media = content_type.split(';')[0]
-        return media == 'text/html'
+        media = content_type.split(";")[0]
+        return media == "text/html"
 
     @classmethod
     def parse(self, stream: Stream) -> Content:
@@ -208,14 +207,22 @@ class Binary(Content):
         return f"<Binary {self._content!r}>"
 
 
-def parse(headers: Headers, stream: Stream, media: list[type[Content]]) -> Content | None:
-    cl = headers.get('Content-Length')
-    te = headers.get('Transfer-Encoding')
+def parse(
+    headers: Headers, stream: Stream, media: list[type[Content]]
+) -> Content | None:
+    """
+    Parse request or response data into a content type.
 
-    if cl is None and te is None:
+    * If the request or response does not include content return None.
+    * If no media type can handle the content, return None.
+    """
+    cl = headers.get("Content-Length")
+    te = headers.get("Transfer-Encoding")
+
+    if (cl is None) and (te is None):
         return None
 
-    ct = headers.get('Content-Type')
+    ct = headers.get("Content-Type")
 
     for cls in media:
         if cls.can_handle(ct):
