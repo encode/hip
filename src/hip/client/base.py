@@ -1,7 +1,7 @@
 import types
 import typing
 
-from ..core.content import HTML, JSON, Binary, Content, Text, select_media
+from ..core.content import HTML, JSON, Binary, Content, Text, parse
 from ..core.headers import Headers
 from ..core.request import Method, Request
 from ..core.response import Response
@@ -139,16 +139,12 @@ class RedirectMiddleware:
 class Parser:
     def __init__(self, transport: Transport) -> None:
         self._transport = transport
-        self._media = {
-            "application/json": JSON,
-            "text/html": HTML,
-            "text/*": Text,
-            "*/*": Binary,
-        }
+        self._media_types = [JSON, HTML, Text, Binary]
 
     def __call__(self, request: Request) -> Response:
         with self._transport.send(request) as (status, headers, stream):
-            ct = headers.get("Content-Type", "application/octet-stream")
-            cls = select_media(self._media, ct)
-            content = cls.parse(stream)
+            if request.method != "HEAD" and status != 204 and status != 304:
+                content = parse(headers, stream, media=self._media_types)
+            else:
+                content = None
         return Response(status, headers=headers, content=content)

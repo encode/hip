@@ -111,14 +111,6 @@ class StatusCode:
         """
         return 500 <= int(self) <= 599
 
-    def has_body(self) -> bool:
-        return not (
-            self.is_1xx_informational() or self.value == 204 or self.value == 304
-        )
-
-    def as_tuple(self) -> tuple[int, bytes]:
-        return (self.value, self.reason_phrase.encode("ascii"))
-
     def __eq__(self, other: object) -> bool:
         return bool(int(self) == int(other))  # type: ignore[call-overload]
 

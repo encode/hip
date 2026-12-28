@@ -2,7 +2,7 @@ import copy
 import json
 import typing
 
-from .headers import Headers, parse_opts_header
+from .headers import Headers
 from .streams import ByteStream, Stream
 
 __all__ = [
@@ -19,6 +19,10 @@ class Content:
         raise NotImplementedError()
 
     def headers(self) -> Headers:
+        raise NotImplementedError()
+
+    @classmethod
+    def can_handle(self, content_type: str) -> bool:
         raise NotImplementedError()
 
     @classmethod
@@ -48,6 +52,13 @@ class JSON(Content):
                 "Content-Type": f"{content_type}",
                 "Content-Length": f"{content_length}",
             }
+        )
+
+    @classmethod
+    def can_handle(self, content_type: str) -> bool:
+        media = content_type.split(";")[0]
+        return media == "application/json" or (
+            media.startswith("application/") and media.endswith("+json")
         )
 
     @classmethod
@@ -104,6 +115,11 @@ class Text(Content):
         )
 
     @classmethod
+    def can_handle(self, content_type: str) -> bool:
+        media = content_type.split(";")[0]
+        return media.startswith("text/")
+
+    @classmethod
     def parse(self, stream: Stream) -> Content:
         source = stream.read()
         text = source.decode("utf-8")
@@ -141,6 +157,11 @@ class HTML(Content):
         )
 
     @classmethod
+    def can_handle(self, content_type: str) -> bool:
+        media = content_type.split(";")[0]
+        return media == "text/html"
+
+    @classmethod
     def parse(self, stream: Stream) -> Content:
         source = stream.read()
         text = source.decode("utf-8")
@@ -168,6 +189,10 @@ class Binary(Content):
         return Headers({"Content-Length": f"{content_length}"})
 
     @classmethod
+    def can_handle(self, content_type: str) -> bool:
+        return True
+
+    @classmethod
     def parse(self, stream: Stream) -> Content:
         source = stream.read()
         return Binary(source)
@@ -182,22 +207,25 @@ class Binary(Content):
         return f"<Binary {self._content!r}>"
 
 
-def select_media(choices: dict[str, type[Content]], content_type: str) -> type[Content]:
-    # Eg. multipart/form-data; boundary=398hjiun98jhhi87g98h76g8
-    ct, _ = parse_opts_header(content_type)
-    # Eg. application/json
-    main, _, subtype = ct.partition("/")
+def parse(
+    headers: Headers, stream: Stream, media: list[type[Content]]
+) -> Content | None:
+    """
+    Parse request or response data into a content type.
 
-    if "+" in subtype:
-        # RFC 6839. Eg. application/schema+json
-        _, _, subtype = subtype.partition("+")
+    * If the request or response does not include content return None.
+    * If no media type can handle the content, return None.
+    """
+    cl = headers.get("Content-Length")
+    te = headers.get("Transfer-Encoding")
 
-    primary = choices.get(f"{main}/{subtype}")
-    if primary is not None:
-        return primary
+    if (cl is None) and (te is None):
+        return None
 
-    secondary = choices.get(f"{main}/*")
-    if secondary is not None:
-        return secondary
+    ct = headers.get("Content-Type")
 
-    return choices["*/*"]
+    for cls in media:
+        if cls.can_handle(ct):
+            return cls.parse(stream)
+
+    return None

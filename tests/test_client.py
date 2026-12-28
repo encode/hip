@@ -246,7 +246,7 @@ def test_redirect_to_invalid_url(client):
         response = client.get(server.url + "redirect")
 
         assert response.status_code == 302
-        assert response.content == hip.Binary(b"")
+        assert response.content is None
 
 
 def gzip_response(request):
